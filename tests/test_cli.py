@@ -20,7 +20,7 @@ from md2cf.cli import (
 @pytest.fixture
 def temp_markdown_file():
     """Create a temporary markdown file for testing."""
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.md', delete=False) as f:
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', suffix='.md', delete=False) as f:
         f.write("""---
 confluence_page_id: "123456"
 confluence_space_key: "DEMO"
@@ -58,7 +58,9 @@ class TestConvertCommand:
 
     def test_convert_to_file(self, temp_markdown_file):
         """Test converting markdown and saving to file."""
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', suffix='.html', delete=False
+        ) as f:
             output_path = f.name
 
         try:
@@ -71,7 +73,7 @@ class TestConvertCommand:
             assert result == 0
             assert Path(output_path).exists()
 
-            content = Path(output_path).read_text()
+            content = Path(output_path).read_text(encoding="utf-8")
             assert "<h1>Test Title</h1>" in content
         finally:
             Path(output_path).unlink(missing_ok=True)
@@ -354,7 +356,7 @@ class TestUpdateSourceCommand:
 
         # Mock download_attachment to write updated content to temp file
         def mock_download(page_id, filename, output_path):
-            with open(output_path, 'w') as f:
+            with open(output_path, 'w', encoding='utf-8') as f:
                 f.write("# Updated Content")
             return output_path
 
@@ -373,7 +375,7 @@ class TestUpdateSourceCommand:
         mock_client.download_attachment.assert_called_once()
 
         # Verify file was updated
-        with open(temp_markdown_file) as f:
+        with open(temp_markdown_file, encoding='utf-8') as f:
             content = f.read()
             assert "confluence_version: 7" in content
 
@@ -439,7 +441,9 @@ class TestUpdateSourceCommand:
 
     def test_update_without_frontmatter(self):
         """Test update-source with file missing frontmatter."""
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.md', delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', suffix='.md', delete=False
+        ) as f:
             f.write("# Test Content\n\nNo frontmatter here.")
             temp_path = f.name
 

@@ -247,7 +247,9 @@ class TestFileConversion:
 
     def test_convert_file(self, converter: MarkdownToConfluence) -> None:
         """Test converting a markdown file."""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", suffix=".md", delete=False
+        ) as f:
             f.write("# Test\n\nThis is a test.")
             temp_path = f.name
 
@@ -268,7 +270,7 @@ class TestFileConversion:
         with tempfile.TemporaryDirectory() as tmpdir:
             # Create input file
             input_file = Path(tmpdir) / "input.md"
-            input_file.write_text("# Test\n\nContent")
+            input_file.write_text("# Test\n\nContent", encoding="utf-8")
 
             # Convert and save
             output_file = converter.convert_and_save(input_file)
@@ -278,7 +280,7 @@ class TestFileConversion:
             assert output_file.suffix == ".html"
 
             # Check content
-            content = output_file.read_text()
+            content = output_file.read_text(encoding="utf-8")
             assert "<h1>Test</h1>" in content
 
     def test_convert_and_save_custom_output(self, converter: MarkdownToConfluence) -> None:
@@ -286,7 +288,7 @@ class TestFileConversion:
         with tempfile.TemporaryDirectory() as tmpdir:
             # Create input file
             input_file = Path(tmpdir) / "input.md"
-            input_file.write_text("# Test")
+            input_file.write_text("# Test", encoding="utf-8")
 
             # Convert with custom output
             output_file = Path(tmpdir) / "custom_output.html"
