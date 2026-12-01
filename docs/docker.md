@@ -204,7 +204,41 @@ make docker-build
 
 # Mit BuildKit
 DOCKER_BUILDKIT=1 docker build -t md2cf:latest .
+
+# Mit eigenem PyPI-Mirror (Standard: pypi.org)
+docker build --build-arg PIP_INDEX_URL=https://mirror.example.com/simple -t md2cf:latest .
 ```
+
+## Eigene Root-CA (Firmen-CA)
+
+Wenn Confluence oder Jira ein Zertifikat einer internen CA verwenden, muss das Image
+dieser CA vertrauen. Zertifikate müssen im **PEM-Format** vorliegen
+(`-----BEGIN CERTIFICATE-----`); DER-Dateien vorher umwandeln:
+`openssl x509 -inform der -in rootCA.cer -out rootCA.crt`.
+
+### Zur Laufzeit einhängen (empfohlen)
+
+Alle `*.crt`/`*.pem` in `/certs` werden beim Start an das System-Bundle angehängt
+(öffentliche CAs bleiben gültig). Funktioniert auch mit `--user` und `--read-only`
+(benötigt beschreibbares `/tmp`).
+
+```bash
+# Einzelne Datei
+docker run -p 8000:8000 -v /pfad/zu/rootCA.crt:/certs/rootCA.crt:ro md2cf api
+
+# Ganzes Verzeichnis (z. B. Root- und Intermediate-CA)
+docker run -p 8000:8000 -v /etc/firma/ca:/certs:ro md2cf api
+```
+
+Beim Start erscheint im Log `md2cf: added N CA certificate(s) from /certs`. Ein anderes
+Verzeichnis lässt sich über `-e EXTRA_CA_CERTS_DIR=/pfad` setzen.
+
+### Beim Build einbauen
+
+Zertifikate (`*.crt`, PEM) vor dem Build nach `rootfs/usr/local/share/ca-certificates/`
+legen. Sie landen im System-Trust-Store des Images und gelten auch während des Builds
+(z. B. für einen TLS-inspizierenden Proxy beim `pip install`). Die Dateien sind per
+`.gitignore` vom Repository ausgeschlossen.
 
 ## Troubleshooting
 
@@ -230,6 +264,9 @@ docker run --rm --user $(id -u):$(id -g) -v $(pwd):/workspace md2cf convert /wor
 ```
 
 ### SSL Certificate Errors
+
+`CERTIFICATE_VERIFY_FAILED` bedeutet meist, dass die Root-CA fehlt – siehe
+[Eigene Root-CA](#eigene-root-ca-firmen-ca). Nur als Notlösung zum Testen:
 
 ```bash
 docker run --rm -v $(pwd):/workspace \

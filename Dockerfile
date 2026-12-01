@@ -13,7 +13,8 @@ RUN apt-get update && \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy custom CA certificates if they exist
+# Optional build-time root CAs (e.g. for a TLS-intercepting proxy while pip downloads):
+# put *.crt files (PEM) into rootfs/usr/local/share/ca-certificates/ before building.
 COPY rootfs /
 
 # Update CA certificates
@@ -24,9 +25,9 @@ ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 
-# Configure pip for Nexus repository
-RUN pip config set global.index-url https://repository.lvm.de/nexus/repository/pypi-group/simple && \
-    pip config set global.trusted-host repository.lvm.de
+# Packages come from the default index (PyPI). To use a mirror, pass it at build time:
+#   docker build --build-arg PIP_INDEX_URL=https://mirror.example/simple .
+ARG PIP_INDEX_URL
 
 # Copy application files
 COPY pyproject.toml README.md ./
@@ -50,11 +51,18 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy custom CA certificates if they exist
+# Build-time root CAs (see builder stage) are baked into the system trust store
 COPY rootfs/usr/local/share/ca-certificates/ /usr/local/share/ca-certificates/
 
 # Update CA certificates
 RUN update-ca-certificates
+
+# Python (requests, urllib, ssl) uses the system bundle. Root CAs mounted at
+# runtime into /certs are appended by the entrypoint (see docker-entrypoint.sh).
+ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    EXTRA_CA_CERTS_DIR=/certs
 
 # Create non-root user
 RUN useradd -m -u 1000 -s /bin/bash md2cf && \
@@ -70,9 +78,6 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 # Copy entrypoint script
 COPY --chown=md2cf:md2cf docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-
-# Create examples directory for REST API (optional)
-RUN mkdir -p /app/examples/.testdaten && chown -R md2cf:md2cf /app/examples
 
 # Create directory for CLI workspace
 RUN mkdir -p /workspace && chown md2cf:md2cf /workspace
