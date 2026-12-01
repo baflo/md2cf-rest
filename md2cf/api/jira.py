@@ -5,15 +5,14 @@ This module provides a client for interacting with JIRA REST API
 using Personal Access Token (PAT) authentication.
 """
 
-import logging
 import json
+import logging
 import traceback
-from typing import Any, Dict, Optional, List
+from typing import Any, cast
 from urllib.parse import urljoin
 
 from atlassian import Jira
 from requests.exceptions import HTTPError
-
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +68,10 @@ class JiraClient:
         project: str,
         summary: str,
         issue_type: str,
-        fields: Dict[str, Any],
-        parent_key: Optional[str] = None,
+        fields: dict[str, Any],
+        parent_key: str | None = None,
         convert_markdown: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Create a new issue in JIRA with a dynamic set of fields.
 
@@ -108,7 +107,7 @@ class JiraClient:
             try:
                 final_fields["issuetype"] = json.loads(issue_type)
             except json.JSONDecodeError:
-                 raise ValueError("Issue type is not a valid JSON object string.")
+                raise ValueError("Issue type is not a valid JSON object string.") from None
 
             # Merge the dynamic fields
             final_fields.update(fields)
@@ -119,8 +118,12 @@ class JiraClient:
             logger.debug(f"Creating issue with payload: {payload}")
 
             result = self.jira.post(api_path, json=payload)
+            if not result:
+                raise ValueError(
+                    f"JIRA returned an empty response when creating an issue in '{project}'"
+                )
             logger.info(f"Successfully created issue '{result['key']}' in project '{project}'")
-            return result
+            return dict(result)
         except HTTPError as e:
             logger.error(f"Error creating issue in project '{project}': {e}")
 
@@ -148,9 +151,9 @@ class JiraClient:
     def get_issue(
         self,
         issue_key: str,
-        fields: Optional[str] = None,
-        expand: Optional[str] = None,
-    ) -> Optional[Dict[str, Any]]:
+        fields: str | None = None,
+        expand: str | None = None,
+    ) -> dict[str, Any] | None:
         """
         Get an issue by key or ID.
 
@@ -191,8 +194,8 @@ class JiraClient:
         jql: str,
         start: int = 0,
         limit: int = 50,
-        fields: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        fields: str | None = None,
+    ) -> dict[str, Any]:
         """
         Search for issues using JQL (JIRA Query Language).
 
@@ -216,13 +219,15 @@ class JiraClient:
         """
         try:
             logger.info(f"Searching issues with JQL: {jql}")
-            print(f"Start: {start}, Limit: {limit}, Fields: {fields or 'default'}")
+            logger.debug(f"Start: {start}, Limit: {limit}, Fields: {fields or 'default'}")
 
             # Use the jql method from atlassian-python-api
             result = self.jira.jql(
                 jql=jql,
                 # fields=fields or "summary,status,issuetype,assignee,priority,created,updated",
-                fields=fields or None,
+                # None omits the parameter (server default fields); the library's
+                # annotation does not admit None although its implementation does.
+                fields=fields or None,  # type: ignore[arg-type]
                 start=start,
                 limit=limit,
             )
@@ -251,7 +256,7 @@ class JiraClient:
     def get_projects(
         self,
         include_archived: bool = False,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Get list of projects accessible to the user.
 
@@ -295,7 +300,7 @@ class JiraClient:
             logger.debug(f"Full traceback:\n{traceback.format_exc()}")
             raise
 
-    def get_project(self, project_key: str) -> Optional[Dict[str, Any]]:
+    def get_project(self, project_key: str) -> dict[str, Any] | None:
         """
         Get project information by key.
 
@@ -326,8 +331,8 @@ class JiraClient:
 
     def get_issue_types(
         self,
-        project_key: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+        project_key: str | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Get available issue types.
 
@@ -352,7 +357,7 @@ class JiraClient:
                     result = []
             else:
                 # Get all issue types
-                result = self.jira.get_all_issue_types()
+                result = self.jira.get_issue_types()
 
             logger.info(f"Found {len(result)} issue types")
             return result
@@ -361,7 +366,7 @@ class JiraClient:
             logger.error(f"Error getting issue types: {e}")
             raise
 
-    def get_priorities(self) -> List[Dict[str, Any]]:
+    def get_priorities(self) -> list[dict[str, Any]]:
         """
         Get available priorities.
 
@@ -374,7 +379,8 @@ class JiraClient:
             ...     print(f"{priority['name']}: {priority['id']}")
         """
         try:
-            result = self.jira.priorities()
+            # The library annotates this as Optional[dict]; Jira returns a JSON list
+            result = cast(list[dict[str, Any]], self.jira.get_all_priorities() or [])
 
             logger.info(f"Found {len(result)} priorities")
             return result
@@ -402,7 +408,7 @@ class JiraClient:
     def update_issue(
         self,
         issue_key: str,
-        fields: Dict[str, Any],
+        fields: dict[str, Any],
     ) -> None:
         """
         Update an existing issue.
@@ -443,7 +449,7 @@ class JiraClient:
         """
         try:
             logger.info(f"Assigning issue '{issue_key}' to '{assignee}'")
-            
+
             # The atlassian-python-api's assign_issue() method incorrectly builds
             # the payload for some Jira Server versions. We will construct the
             # payload manually and use a direct request call to ensure correctness.
@@ -452,13 +458,13 @@ class JiraClient:
             else:
                 # Jira Server/DC expects the 'name' field for username assignment.
                 payload = {"name": assignee}
-            
+
             url = self.jira.resource_url(f"issue/{issue_key}/assignee")
-            
+
             # Using the low-level request method with `data` parameter, which the
             # library correctly serializes to JSON for PUT requests.
             self.jira.request(method='PUT', path=url, data=payload)
-            
+
             logger.info(f"Successfully assigned issue '{issue_key}' to '{assignee}'")
 
         except Exception as e:
@@ -469,7 +475,7 @@ class JiraClient:
         self,
         issue_key: str,
         comment: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Add a comment to an issue.
 
@@ -504,8 +510,8 @@ class JiraClient:
         self,
         issue_key: str,
         file_path: str,
-        comment: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        comment: str | None = None,
+    ) -> dict[str, Any]:
         """
         Attach a file to an issue.
 
@@ -541,9 +547,9 @@ class JiraClient:
 
     def get_create_issue_meta(
         self,
-        project_keys: Optional[List[str]] = None,
-        issue_type_names: Optional[List[str]] = None,
-    ) -> Dict[str, Any]:
+        project_keys: list[str] | None = None,
+        issue_type_names: list[str] | None = None,
+    ) -> dict[str, Any]:
         """
         Get metadata for creating issues (fields, allowed values, etc.).
 
@@ -574,7 +580,10 @@ class JiraClient:
             if not projects_to_query:
                 all_projects = self.get_projects()
                 projects_to_query = [p["key"] for p in all_projects[:10]]  # Limit to first 10
-                logger.info(f"No projects specified, using first {len(projects_to_query)} accessible projects")
+                logger.info(
+                    f"No projects specified, using first {len(projects_to_query)} accessible "
+                    "projects"
+                )
 
             result_projects = []
 
@@ -625,7 +634,10 @@ class JiraClient:
                                 "fields": fields
                             })
                         except Exception as e:
-                            logger.warning(f"Could not get field metadata for {project_key}/{issue_type['name']}: {e}")
+                            logger.warning(
+                                "Could not get field metadata for "
+                                f"{project_key}/{issue_type['name']}: {e}"
+                            )
                             # Include issue type without detailed fields
                             enriched_issue_types.append({
                                 "id": issue_type["id"],
@@ -661,9 +673,9 @@ class JiraClient:
     def search_users(
         self,
         query: str,
-        project: Optional[str] = None,
+        project: str | None = None,
         max_results: int = 50,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for users (for assignee selection).
 
@@ -699,7 +711,9 @@ class JiraClient:
                 logger.error(f"Unexpected return type from user search: {type(result)}")
                 return []
 
-            logger.info(f"Found {len(result)} users for query '{search_query}' in project '{project}'")
+            logger.info(
+                f"Found {len(result)} users for query '{search_query}' in project '{project}'"
+            )
             return result
 
         except Exception as e:
@@ -712,7 +726,7 @@ class JiraClient:
         project: str,
         search_query: str,
         max_results: int,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for assignable users in a specific project.
 
@@ -758,7 +772,7 @@ class JiraClient:
         self,
         search_query: str,
         max_results: int,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for users globally using the user search API.
 
@@ -823,13 +837,13 @@ class JiraClient:
             logger.error(f"All global user search attempts failed. Last error: {last_exception}")
             logger.error(traceback.format_exc())
 
-        logger.warning(f"Could not find any users with any wildcard strategy")
+        logger.warning("Could not find any users with any wildcard strategy")
         return []
 
     def get_edit_issue_meta(
         self,
         issue_key: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get metadata for editing an issue (fields, allowed values, etc.).
 
@@ -860,7 +874,9 @@ class JiraClient:
             # The result contains a 'fields' dictionary with field metadata
             fields = result.get("fields", {})
 
-            logger.info(f"Retrieved edit metadata for issue '{issue_key}' with {len(fields)} fields")
+            logger.info(
+                f"Retrieved edit metadata for issue '{issue_key}' with {len(fields)} fields"
+            )
             return result
 
         except Exception as e:
@@ -870,7 +886,7 @@ class JiraClient:
             logger.debug(f"Full traceback:\n{traceback.format_exc()}")
             raise
 
-    def get_fields(self) -> List[Dict[str, Any]]:
+    def get_fields(self) -> list[dict[str, Any]]:
         """
         Get all available fields (including custom fields).
 
@@ -891,7 +907,8 @@ class JiraClient:
                 return []
 
             logger.info(f"Retrieved {len(result)} fields")
-            return result
+            # The library annotates this as Optional[dict]; Jira returns a JSON list
+            return cast(list[dict[str, Any]], result)
 
         except Exception as e:
             logger.error(f"Error getting fields: {e}")

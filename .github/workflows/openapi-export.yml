@@ -28,16 +28,17 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[rest]"
+          pip install -e ".[rest]" "openapi-spec-validator>=0.7.0"
 
       - name: Export OpenAPI schema
         run: |
           python scripts/export-openapi.py openapi.json
 
+      # Validated offline; the previous swagger-editor-validate action needs a headless
+      # browser that no longer starts on current runner images.
       - name: Validate OpenAPI schema
-        uses: char0n/swagger-editor-validate@v1
-        with:
-          definition-file: openapi.json
+        run: |
+          openapi-spec-validator openapi.json
 
       - name: Check for changes
         id: changes

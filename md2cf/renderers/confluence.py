@@ -5,8 +5,8 @@ This module provides a custom renderer that converts Markdown AST to
 Confluence Storage Format (XHTML-based format used by Confluence).
 """
 
-from typing import Any, Dict, List, Optional
 from html import escape
+from typing import Any
 
 import mistune
 
@@ -27,7 +27,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
         self._image_attrs_parser = None  # Reference to image attributes parser
         self._in_task_list = False  # Track if we're in a task list
         self._task_counter = 0  # Counter for generating unique task IDs
-        self._jira_url = None  # Base Jira URL for detecting ticket links
+        self._jira_url: str | None = None  # Base Jira URL for detecting ticket links
 
     def set_converter(self, converter: Any) -> None:
         """
@@ -47,7 +47,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
         """
         self._image_attrs_parser = parser
 
-    def set_jira_url(self, jira_url: Optional[str]) -> None:
+    def set_jira_url(self, jira_url: str | None) -> None:
         """
         Set the base Jira URL for detecting Jira ticket links.
 
@@ -83,7 +83,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
         """
         return f"<p>{text}</p>\n"
 
-    def block_code(self, code: str, info: Optional[str] = None, **attrs: Any) -> str:
+    def block_code(self, code: str, info: str | None = None, **attrs: Any) -> str:
         """
         Render code block.
 
@@ -168,7 +168,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
             tag = "ol" if ordered else "ul"
             result = []
             current_type = None
-            current_group = []
+            current_group: list[Any] = []
 
             for item_type, content in items:
                 if item_type != current_type:
@@ -277,7 +277,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
         """
         return "<br/>"
 
-    def link(self, text: str, url: str, title: Optional[str] = None, **attrs: Any) -> str:
+    def link(self, text: str, url: str, title: str | None = None, **attrs: Any) -> str:
         """
         Render hyperlink.
 
@@ -314,7 +314,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
             return f'<a href="{url}" title="{title}">{text}</a>'
         return f'<a href="{url}">{text}</a>'
 
-    def _extract_jira_ticket_key(self, url: str) -> Optional[str]:
+    def _extract_jira_ticket_key(self, url: str) -> str | None:
         """
         Extract Jira ticket key from a Jira URL.
 
@@ -341,12 +341,12 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
 
         return None
 
-    def image(self, alt: str, url: str, title: Optional[str] = None, **attrs: Any) -> str:
+    def image(self, text: str, url: str, title: str | None = None, **attrs: Any) -> str:
         """
         Render image with optional width/height attributes.
 
         Args:
-            alt: Alt text
+            text: Alt text (named like mistune's HTMLRenderer.image)
             url: Image URL
             title: Optional title
             **attrs: Additional attributes
@@ -378,7 +378,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
 
         # Build image attributes and parameters
         # Confluence supports both ac:width/ac:height attributes and ac:parameter elements
-        image_attrs = []
+        image_attrs: list[str] = []
         if width:
             image_attrs.append(f'ac:width="{escape(str(width), quote=False)}"')
         if height:
@@ -458,7 +458,7 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
         """
         return f"<tr>\n{text}</tr>\n"
 
-    def table_cell(self, text: str, align: Optional[str] = None, head: bool = False,
+    def table_cell(self, text: str, align: str | None = None, head: bool = False,
                    **attrs: Any) -> str:
         """
         Render table cell.
@@ -543,16 +543,17 @@ class ConfluenceStorageFormatRenderer(mistune.HTMLRenderer):
                 task_text = task_text[3:-4]
 
         return (
-            f'<ac:task>'
-            f'<ac:task-id>{task_id}</ac:task-id>'
-            f'<ac:task-status>{status}</ac:task-status>'
-            f'<ac:task-body><span class="placeholder-inline-tasks">{task_text}</span></ac:task-body>'
-            f'</ac:task>\n'
+            f"<ac:task>"
+            f"<ac:task-id>{task_id}</ac:task-id>"
+            f"<ac:task-status>{status}</ac:task-status>"
+            '<ac:task-body><span '
+            f'class="placeholder-inline-tasks">{task_text}</span></ac:task-body>'
+            f"</ac:task>\n"
         )
 
-    def confluence_macro(self, name: str, params: Dict[str, str],
-                        confluence_content: Optional[str],
-                        shared_content: Optional[str], **attrs: Any) -> str:
+    def confluence_macro(self, name: str, params: dict[str, str],
+                        confluence_content: str | None,
+                        shared_content: str | None, **attrs: Any) -> str:
         """
         Render Confluence macro from HTML comment syntax.
 

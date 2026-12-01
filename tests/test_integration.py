@@ -4,8 +4,6 @@ import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from md2cf.converter import MarkdownToConfluence
 from md2cf.utils.frontmatter import FrontmatterMetadata, add_frontmatter, parse_frontmatter_metadata
 
@@ -48,7 +46,7 @@ def test():
 
         try:
             # Step 3: Load from file and parse
-            with open(temp_file, 'r') as f:
+            with open(temp_file) as f:
                 loaded_content = f.read()
 
             parsed_metadata, parsed_content = parse_frontmatter_metadata(loaded_content)
@@ -87,6 +85,8 @@ def test():
 
         # Initial frontmatter
         with_frontmatter = add_frontmatter(content, metadata)
+        initial, _ = parse_frontmatter_metadata(with_frontmatter)
+        assert initial.version == 5
 
         # Simulate publish: update version
         updated_metadata = FrontmatterMetadata(
@@ -263,7 +263,7 @@ def test():
             mock_client.create_or_update_page.assert_called()
 
             # Verify frontmatter was added to file
-            with open(temp_file, 'r') as f:
+            with open(temp_file) as f:
                 updated_content = f.read()
 
             assert "---" in updated_content
@@ -280,6 +280,7 @@ class TestRESTAPIIntegration:
     def test_publish_with_multiple_attachments(self, mock_client_class):
         """Test publishing with multiple attachments via REST API."""
         from fastapi.testclient import TestClient
+
         from md2cf.rest_api import app
 
         client = TestClient(app)

@@ -6,11 +6,10 @@ using Personal Access Token (PAT) authentication.
 """
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 from urllib.parse import urljoin
 
 from atlassian import Confluence
-
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +63,8 @@ class ConfluenceClient:
     def get_page_by_id(
         self,
         page_id: str,
-        expand: Optional[str] = None,
-    ) -> Optional[Dict[str, Any]]:
+        expand: str | None = None,
+    ) -> dict[str, Any] | None:
         """
         Get a page by ID.
 
@@ -99,8 +98,8 @@ class ConfluenceClient:
         self,
         space: str,
         title: str,
-        expand: Optional[str] = None,
-    ) -> Optional[Dict[str, Any]]:
+        expand: str | None = None,
+    ) -> dict[str, Any] | None:
         """
         Get a page by title in a specific space.
 
@@ -137,9 +136,9 @@ class ConfluenceClient:
         space: str,
         title: str,
         body: str,
-        parent_id: Optional[str] = None,
+        parent_id: str | None = None,
         representation: str = "storage",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Create a new page in Confluence.
 
@@ -181,10 +180,10 @@ class ConfluenceClient:
         page_id: str,
         title: str,
         body: str,
-        parent_id: Optional[str] = None,
+        parent_id: str | None = None,
         representation: str = "storage",
         minor_edit: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Update an existing page in Confluence.
 
@@ -222,7 +221,8 @@ class ConfluenceClient:
                 type="page",
                 representation=representation,
                 minor_edit=minor_edit,
-                version_comment=f"Updated from markdown (v{current_version} -> v{current_version + 1})",
+                version_comment=f"Updated from markdown (v{current_version} -> "
+                                f"v{current_version + 1})",
             )
             logger.info(f"Updated page '{title}' (ID: {page_id})")
             return result
@@ -235,9 +235,9 @@ class ConfluenceClient:
         space: str,
         title: str,
         body: str,
-        parent_id: Optional[str] = None,
+        parent_id: str | None = None,
         representation: str = "storage",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Create a new page or update if it already exists.
 
@@ -280,7 +280,7 @@ class ConfluenceClient:
                 representation=representation,
             )
 
-    def get_page_url(self, page: Dict[str, Any]) -> str:
+    def get_page_url(self, page: dict[str, Any]) -> str:
         """
         Get the full URL for a page.
 
@@ -316,7 +316,7 @@ class ConfluenceClient:
             logger.error(f"Error deleting page {page_id}: {e}")
             raise
 
-    def get_space(self, space_key: str) -> Optional[Dict[str, Any]]:
+    def get_space(self, space_key: str) -> dict[str, Any] | None:
         """
         Get space information.
 
@@ -343,9 +343,9 @@ class ConfluenceClient:
 
     def get_spaces(
         self,
-        search_query: Optional[str] = None,
+        search_query: str | None = None,
         limit: int = 25,
-    ) -> list[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Get list of spaces accessible to the user.
 
@@ -382,9 +382,9 @@ class ConfluenceClient:
     def search_pages(
         self,
         query: str,
-        space: Optional[str] = None,
+        space: str | None = None,
         limit: int = 25,
-    ) -> list[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for pages using CQL (Confluence Query Language).
 
@@ -403,19 +403,21 @@ class ConfluenceClient:
         """
         try:
             # Build CQL query
-            cql_parts = [f'type=page']
+            cql_parts = ['type=page']
 
             # Add text search for title or content
             if query:
                 # Escape special characters in CQL
                 escaped_query = query.replace('"', '\\"')
-                cql_parts.append(f'({" OR ".join(filter(str.strip, (
+                conditions = [
                     f'title ~ "{escaped_query}"',
                     f'title ~ "{escaped_query}*"',
                     f'text ~ "{escaped_query}"',
                     f'text ~ "{escaped_query}*"',
-                    escaped_query.isdigit() and f'id = {escaped_query}' or '',
-                    )))})')
+                ]
+                if escaped_query.isdigit():
+                    conditions.append(f"id = {escaped_query}")
+                cql_parts.append("(" + " OR ".join(conditions) + ")")
 
             # Add space restriction if provided
             if space:
@@ -445,8 +447,8 @@ class ConfluenceClient:
         self,
         page_id: str,
         file_path: str,
-        comment: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        comment: str | None = None,
+    ) -> dict[str, Any]:
         """
         Attach a file to a Confluence page.
 
@@ -490,7 +492,7 @@ class ConfluenceClient:
     def get_attachments(
         self,
         page_id: str,
-    ) -> list[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Get all attachments for a page.
 
@@ -532,10 +534,9 @@ class ConfluenceClient:
             >>> client.delete_attachment("123456", "att_789")
         """
         try:
-            self.confluence.delete_attachment(
-                page_id=page_id,
-                attachment_id=attachment_id,
-            )
+            # Attachments are content objects; the library's delete_attachment()
+            # expects a filename, not an attachment ID.
+            self.confluence.remove_content(attachment_id)
             logger.info(f"Deleted attachment {attachment_id} from page {page_id}")
         except Exception as e:
             logger.error(f"Error deleting attachment {attachment_id}: {e}")

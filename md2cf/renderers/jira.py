@@ -1,16 +1,20 @@
-from typing import Any, Optional
+from collections.abc import Iterable
+from typing import Any
+
 import mistune
+from mistune.core import BlockState
+
 
 class JiraWikiMarkupRenderer(mistune.BaseRenderer):
     """
     Jira Wiki Markup Renderer for Mistune 3.x.
-    
+
     This version is fully compliant with the Mistune 3.x API, ensuring
     correct rendering by using token-based processing.
     """
     NAME = 'jira'
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         # Deactivated for less verbose logging
         # print("Initialized JiraWikiMarkupRenderer for Mistune 3.x")
@@ -48,10 +52,10 @@ class JiraWikiMarkupRenderer(mistune.BaseRenderer):
         attrs = token.get('attrs', {})
         ordered = attrs.get('ordered', False)
         level = attrs.get('level', 1)
-        
+
         marker = "#" if ordered else "*"
         bullet = marker * level
-        
+
         return text.replace("@JIRA_LI@", bullet) + "\n"
 
     def list_item(self, token: dict, state: Any) -> str:
@@ -81,7 +85,7 @@ class JiraWikiMarkupRenderer(mistune.BaseRenderer):
         text = self.render_children(token, state)
         attrs = token.get('attrs', {})
         url = attrs.get('url', '')
-        
+
         if not text or text == url:
             return f"[{url}]"
         return f"[{text}|{url}]"
@@ -115,7 +119,7 @@ class JiraWikiMarkupRenderer(mistune.BaseRenderer):
     def strikethrough(self, token: dict, state: Any) -> str:
         text = self.render_children(token, state)
         return f"-{text}-"
-    
+
     def task_list_item(self, token: dict, state: Any) -> str:
         attrs = token.get('attrs', {})
         checked = attrs.get('checked', False)
@@ -127,19 +131,21 @@ class JiraWikiMarkupRenderer(mistune.BaseRenderer):
         else:
             checkbox_display = "[ ]"
             rendered_text = text
-        
+
         # Verwendet den gleichen Platzhalter-Mechanismus wie list_item
         return f"@JIRA_LI@ {checkbox_display} {rendered_text}\n"
 
-    def text(self, token: dict, state: Any) -> str:
-        return token.get('raw', '')
+    def text(self, token: dict[str, Any], state: Any) -> str:
+        return str(token.get('raw', ''))
 
     def blank_line(self, token: dict, state: Any) -> str:
         """Handle blank lines in the document."""
         return "\n"
 
-    def final_render(self, tokens: list, state: Any) -> str:
-        rendered = super().final_render(tokens, state)
+    def __call__(self, tokens: Iterable[dict[str, Any]], state: BlockState) -> str:
+        # mistune's BaseRenderer has no final_render hook (the previous override was never
+        # called); __call__ is the entry point, so replace any leftover list markers here.
+        rendered = super().__call__(tokens, state)
         if "@JIRA_LI@" in rendered:
             return rendered.replace("@JIRA_LI@", "*")
         return rendered

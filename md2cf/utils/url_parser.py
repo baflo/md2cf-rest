@@ -5,7 +5,6 @@ This module provides functions to extract page IDs from various Confluence URL f
 """
 
 import re
-from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
 

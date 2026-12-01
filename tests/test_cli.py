@@ -2,18 +2,18 @@
 
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, patch, mock_open
+from unittest.mock import MagicMock, mock_open, patch
 
 import pytest
 
 from md2cf.cli import (
     convert_command,
-    publish_command,
+    create_parser,
     download_attachment_command,
     download_source_command,
-    update_source_command,
-    create_parser,
     main,
+    publish_command,
+    update_source_command,
 )
 
 
@@ -145,7 +145,7 @@ class TestPublishCommand:
             "space": {"key": "DEMO"},
             "ancestors": [],
         }
-        # Mock get_page_by_title to return None (page lookup by title not needed since we have page_id)
+        # get_page_by_title returns None: no title lookup needed since we have page_id
         mock_client.get_page_by_title.return_value = None
         mock_client.create_or_update_page.return_value = {
             "id": "123456",
@@ -373,7 +373,7 @@ class TestUpdateSourceCommand:
         mock_client.download_attachment.assert_called_once()
 
         # Verify file was updated
-        with open(temp_markdown_file, 'r') as f:
+        with open(temp_markdown_file) as f:
             content = f.read()
             assert "confluence_version: 7" in content
 

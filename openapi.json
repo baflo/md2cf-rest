@@ -690,7 +690,7 @@
           "attachments": {
             "items": {
               "type": "string",
-              "format": "binary"
+              "contentMediaType": "application/octet-stream"
             },
             "type": "array",
             "title": "Attachments"
@@ -770,11 +770,18 @@
       "Body_publish_to_confluence_publish_post": {
         "properties": {
           "attachments": {
-            "items": {
-              "type": "string",
-              "format": "binary"
-            },
-            "type": "array",
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Attachments"
           },
           "markdown": {
@@ -2590,6 +2597,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

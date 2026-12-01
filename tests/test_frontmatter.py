@@ -1,11 +1,10 @@
 """Tests for frontmatter utilities."""
 
-import pytest
 
 from md2cf.utils.frontmatter import (
     FrontmatterMetadata,
-    extract_frontmatter,
     add_frontmatter,
+    extract_frontmatter,
     parse_frontmatter_metadata,
 )
 
