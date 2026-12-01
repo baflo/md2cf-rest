@@ -47,19 +47,19 @@ class TestExtractPageIdFromUrl:
 
     def test_invalid_url_no_page_id(self):
         """Test with URL that doesn't contain a page ID."""
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(ValueError, match="Could not extract page ID") as exc_info:
             extract_page_id_from_url("https://mysite.atlassian.net/wiki/spaces/DEMO")
         assert "Could not extract page ID" in str(exc_info.value)
 
     def test_invalid_url_format(self):
         """Test with invalid URL format."""
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(ValueError, match="Could not extract page ID") as exc_info:
             extract_page_id_from_url("not-a-valid-url-or-id")
         assert "Could not extract page ID" in str(exc_info.value)
 
     def test_empty_string(self):
         """Test with empty string."""
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(ValueError, match="Could not extract page ID") as exc_info:
             extract_page_id_from_url("")
         assert "Could not extract page ID" in str(exc_info.value)
 

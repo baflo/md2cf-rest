@@ -1,7 +1,7 @@
 """Tests for REST API endpoints."""
 
-from unittest.mock import MagicMock, patch
 from io import BytesIO
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -107,7 +107,11 @@ class TestPublishEndpoint:
             "id": "123456",
             "title": "Test Page",
             "space": {"key": "DEMO"},
-            "version": {"number": 1, "when": "2024-01-01T00:00:00Z", "by": {"email": "user@example.com"}},
+            "version": {
+                "number": 1,
+                "when": "2024-01-01T00:00:00Z",
+                "by": {"email": "user@example.com"},
+            },
         }
         mock_client.get_page_url.return_value = "https://example.com/page"
 

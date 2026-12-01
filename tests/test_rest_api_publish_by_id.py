@@ -105,7 +105,9 @@ def test_unknown_space_is_404_not_500(client, cf):
 def test_expired_token_is_401_and_token_is_not_echoed(client, cf):
     resp = requests.Response()
     resp.status_code = 401
-    cf.get_space.side_effect = requests.HTTPError(f"401 Unauthorized for token {TOKEN}", response=resp)
+    cf.get_space.side_effect = requests.HTTPError(
+        f"401 Unauthorized for token {TOKEN}", response=resp
+    )
 
     r = client.post("/publish", data=FORM)
 

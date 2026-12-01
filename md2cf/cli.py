@@ -6,11 +6,12 @@ and publishing them to Confluence spaces.
 """
 
 import argparse
+import json
 import logging
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Any
 
 from md2cf.api.confluence import ConfluenceClient
 from md2cf.api.jira import JiraClient
@@ -52,7 +53,9 @@ def api_command(args: argparse.Namespace) -> int:
         host = args.host if hasattr(args, 'host') else os.environ.get('HOST', '0.0.0.0')
         port = args.port if hasattr(args, 'port') else int(os.environ.get('PORT', '8000'))
         workers = args.workers if hasattr(args, 'workers') else int(os.environ.get('WORKERS', '4'))
-        log_level = args.log_level if hasattr(args, 'log_level') else os.environ.get('LOG_LEVEL', 'info')
+        log_level = (
+            args.log_level if hasattr(args, "log_level") else os.environ.get("LOG_LEVEL", "info")
+        )
 
         print(f"Starting md2cf REST API server on {host}:{port}")
         print(f"Workers: {workers}, Log level: {log_level}")
@@ -126,7 +129,9 @@ def download_attachment_command(args: argparse.Namespace) -> int:
             logging.error("Confluence URL is required (use --url or set CONFLUENCE_URL env var)")
             return 1
         if not args.token:
-            logging.error("Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)")
+            logging.error(
+                "Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)"
+            )
             return 1
 
         # Extract page ID from URL if necessary
@@ -154,7 +159,7 @@ def download_attachment_command(args: argparse.Namespace) -> int:
             output_path=output_path,
         )
 
-        print(f"Successfully downloaded attachment")
+        print("Successfully downloaded attachment")
         print(f"File: {args.filename}")
         print(f"Saved to: {downloaded_path}")
 
@@ -186,7 +191,7 @@ def update_source_command(args: argparse.Namespace) -> int:
             return 1
 
         # Read the local file
-        with open(input_path, 'r', encoding='utf-8') as f:
+        with open(input_path, encoding='utf-8') as f:
             local_content = f.read()
 
         # Parse frontmatter to get page ID and version
@@ -194,7 +199,10 @@ def update_source_command(args: argparse.Namespace) -> int:
 
         if not frontmatter_meta.page_id:
             logging.error(f"No page ID found in frontmatter of {input_path}")
-            logging.error("File must have been downloaded with 'download-source' and contain frontmatter metadata")
+            logging.error(
+                "File must have been downloaded with 'download-source' and contain frontmatter "
+                "metadata"
+            )
             return 1
 
         local_version = frontmatter_meta.version or 0
@@ -204,7 +212,9 @@ def update_source_command(args: argparse.Namespace) -> int:
             logging.error("Confluence URL is required (use --url or set CONFLUENCE_URL env var)")
             return 1
         if not args.token:
-            logging.error("Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)")
+            logging.error(
+                "Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)"
+            )
             return 1
 
         # Initialize Confluence client
@@ -226,13 +236,13 @@ def update_source_command(args: argparse.Namespace) -> int:
 
         # Check if remote is newer
         if remote_version <= local_version:
-            print(f"Local file is already up-to-date")
+            print("Local file is already up-to-date")
             print(f"Local version:  {local_version}")
             print(f"Remote version: {remote_version}")
             print(f"File: {input_path}")
             return 0
 
-        print(f"Remote version is newer, updating local file...")
+        print("Remote version is newer, updating local file...")
         print(f"Local version:  {local_version}")
         print(f"Remote version: {remote_version}")
 
@@ -257,7 +267,7 @@ def update_source_command(args: argparse.Namespace) -> int:
             )
 
             # Read the downloaded content
-            with open(temp_path, 'r', encoding='utf-8') as f:
+            with open(temp_path, encoding='utf-8') as f:
                 downloaded_content = f.read()
 
             # Extract parent ID if available
@@ -280,7 +290,7 @@ def update_source_command(args: argparse.Namespace) -> int:
             with open(input_path, 'w', encoding='utf-8') as f:
                 f.write(markdown_with_frontmatter)
 
-            print(f"Successfully updated local file")
+            print("Successfully updated local file")
             print(f"File: {input_path}")
             print(f"New version: {remote_version}")
             print(f"Page ID: {page['id']}")
@@ -318,7 +328,9 @@ def download_source_command(args: argparse.Namespace) -> int:
             logging.error("Confluence URL is required (use --url or set CONFLUENCE_URL env var)")
             return 1
         if not args.token:
-            logging.error("Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)")
+            logging.error(
+                "Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)"
+            )
             return 1
 
         # Extract page ID from URL if necessary
@@ -364,7 +376,7 @@ def download_source_command(args: argparse.Namespace) -> int:
         )
 
         # Read the downloaded content
-        with open(downloaded_path, 'r', encoding='utf-8') as f:
+        with open(downloaded_path, encoding='utf-8') as f:
             markdown_content = f.read()
 
         # Extract parent ID if available
@@ -387,7 +399,7 @@ def download_source_command(args: argparse.Namespace) -> int:
         with open(downloaded_path, 'w', encoding='utf-8') as f:
             f.write(markdown_with_frontmatter)
 
-        print(f"Successfully downloaded source Markdown")
+        print("Successfully downloaded source Markdown")
         print(f"File: {markdown_filename}")
         print(f"Saved to: {downloaded_path}")
         print(f"Page ID: {page['id']}")
@@ -434,10 +446,9 @@ def jira_create_command(args: argparse.Namespace) -> int:
         )
 
         # Parse custom fields if provided
-        custom_fields = {}
+        custom_fields: dict[str, Any] = {}
         if args.custom_fields:
             try:
-                import json
                 custom_fields = json.loads(args.custom_fields)
             except json.JSONDecodeError as e:
                 logging.error(f"Invalid JSON for custom fields: {e}")
@@ -446,21 +457,36 @@ def jira_create_command(args: argparse.Namespace) -> int:
         # Parse labels
         labels = args.labels.split(",") if args.labels else None
 
+        # Build the dynamic field set expected by JiraClient.create_issue
+        fields: dict[str, Any] = {}
+        if args.description:
+            fields["description"] = args.description
+        if args.priority:
+            fields["priority"] = {"name": args.priority}
+        if args.assignee:
+            fields["assignee"] = (
+                {"accountId": args.assignee} if args.cloud else {"name": args.assignee}
+            )
+        if labels:
+            fields["labels"] = labels
+        fields.update(custom_fields)
+
+        # --issue-type accepts a plain name ("Task") or a JSON object ('{"id": "10001"}')
+        issue_type = args.issue_type
+        if not issue_type.lstrip().startswith("{"):
+            issue_type = json.dumps({"name": issue_type})
+
         # Create issue
         issue = client.create_issue(
             project=args.project,
             summary=args.summary,
-            description=args.description or "",
-            issue_type=args.issue_type,
-            priority=args.priority,
-            assignee=args.assignee,
-            labels=labels,
-            custom_fields=custom_fields if custom_fields else None,
+            issue_type=issue_type,
+            fields=fields,
         )
 
         issue_url = client.get_issue_url(issue["key"])
 
-        print(f"Successfully created issue")
+        print("Successfully created issue")
         print(f"Key: {issue['key']}")
         print(f"ID: {issue['id']}")
         print(f"URL: {issue_url}")
@@ -528,7 +554,7 @@ def jira_get_command(args: argparse.Namespace) -> int:
         print(f"URL: {issue_url}")
 
         if args.verbose and fields.get("description"):
-            print(f"\nDescription:")
+            print("\nDescription:")
             print(fields["description"])
 
         return 0
@@ -664,7 +690,7 @@ def publish_command(args: argparse.Namespace) -> int:
         input_path = Path(args.input)
 
         # Read markdown file first
-        with open(input_path, "r", encoding="utf-8") as f:
+        with open(input_path, encoding="utf-8") as f:
             markdown_content_raw = f.read()
 
         # Parse frontmatter metadata
@@ -688,10 +714,15 @@ def publish_command(args: argparse.Namespace) -> int:
             logging.error("Confluence URL is required (use --url or set CONFLUENCE_URL env var)")
             return 1
         if not args.token:
-            logging.error("Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)")
+            logging.error(
+                "Confluence token is required (use --token or set CONFLUENCE_TOKEN env var)"
+            )
             return 1
         if not space:
-            logging.error("Confluence space is required (use --space, set CONFLUENCE_SPACE env var, or include in frontmatter)")
+            logging.error(
+                "Confluence space is required (use --space, set CONFLUENCE_SPACE env var, or "
+                "include in frontmatter)"
+            )
             return 1
 
         # If title still not set, derive from filename
@@ -725,7 +756,10 @@ def publish_command(args: argparse.Namespace) -> int:
 
         # Version check: if frontmatter has page_id and version, verify we're not behind
         if frontmatter_meta.page_id and frontmatter_meta.version is not None:
-            logging.info(f"Frontmatter indicates page ID: {frontmatter_meta.page_id}, version: {frontmatter_meta.version}")
+            logging.info(
+                f"Frontmatter indicates page ID: {frontmatter_meta.page_id}, version: "
+                f"{frontmatter_meta.version}"
+            )
 
             # Get current page version from Confluence
             try:
@@ -735,13 +769,18 @@ def publish_command(args: argparse.Namespace) -> int:
 
                     if frontmatter_meta.version < current_version:
                         logging.error(
-                            f"Version conflict: Local version ({frontmatter_meta.version}) is behind "
+                            f"Version conflict: Local version ({frontmatter_meta.version}) is "
+                            "behind "
                             f"Confluence version ({current_version}). "
-                            f"Please download the latest version with 'download-source' before publishing."
+                            "Please download the latest version with 'download-source' before "
+                            "publishing."
                         )
                         return 1
 
-                    logging.info(f"Version check passed: local={frontmatter_meta.version}, remote={current_version}")
+                    logging.info(
+                        f"Version check passed: local={frontmatter_meta.version}, "
+                        f"remote={current_version}"
+                    )
             except Exception as e:
                 logging.warning(f"Could not verify page version: {e}")
 
@@ -816,7 +855,9 @@ def publish_command(args: argparse.Namespace) -> int:
             )
 
             # Re-convert with info panel
-            confluence_content_with_info = converter_with_info.convert(markdown_content, extract_images=False)
+            confluence_content_with_info = converter_with_info.convert(
+                markdown_content, extract_images=False
+            )
 
             # Update the page with the info panel
             page = client.update_page(
@@ -862,7 +903,7 @@ def publish_command(args: argparse.Namespace) -> int:
             for img_ref in image_references:
                 if img_ref['resolved_path']:
                     try:
-                        attachment = client.attach_file(
+                        client.attach_file(
                             page_id=page_id,
                             file_path=img_ref['resolved_path'],
                             comment=f"Uploaded from {img_ref['url']}"
@@ -883,6 +924,9 @@ def publish_command(args: argparse.Namespace) -> int:
 
         # Fetch the updated page to get the new version number
         updated_page = client.get_page_by_id(page_id, expand="version,space,ancestors")
+        if updated_page is None:
+            logging.error(f"Page {page_id} could not be read back after publishing")
+            return 1
 
         # Extract parent ID if available
         ancestors = updated_page.get('ancestors', [])
@@ -912,7 +956,7 @@ def publish_command(args: argparse.Namespace) -> int:
         print(f"Page ID: {page_id}")
         print(f"Version: {updated_metadata.version}")
         print(f"URL: {page_url}")
-        print(f"Local file updated with new frontmatter")
+        print("Local file updated with new frontmatter")
 
         return 0
     except Exception as e:
@@ -961,7 +1005,9 @@ Examples:
       -o ./downloads/document.md
 
   # Download an attachment (using page URL)
-  md2cf download-attachment "https://yoursite.atlassian.net/wiki/spaces/DEMO/pages/123456/Title" document.md \\
+  md2cf download-attachment \\
+      "https://yoursite.atlassian.net/wiki/spaces/DEMO/pages/123456/Title" \\
+      document.md \\
       --url https://yoursite.atlassian.net \\
       --token YOUR_PAT_TOKEN
 
@@ -1095,12 +1141,14 @@ Environment Variables:
         "--jira-url",
         type=str,
         default=os.environ.get("JIRA_URL"),
-        help="Base Jira URL for converting Jira ticket links to macros (e.g., https://jira.lvm.de/jira) [env: JIRA_URL]",
+        help="Base Jira URL for converting Jira ticket links to macros (e.g., "
+             "https://jira.lvm.de/jira) [env: JIRA_URL]",
     )
     publish_parser.add_argument(
         "--no-info-panel",
         action="store_true",
-        help="Disable the info panel at the top of the page that indicates it was generated from Markdown",
+        help="Disable the info panel at the top of the page that indicates it was generated from "
+             "Markdown",
     )
 
     # Download-attachment command
@@ -1157,7 +1205,8 @@ Environment Variables:
     # Download-source command
     download_source_parser = subparsers.add_parser(
         "download-source",
-        help="Download the original Markdown source file from a Confluence page with frontmatter metadata",
+        help="Download the original Markdown source file from a Confluence page with frontmatter "
+             "metadata",
     )
     download_source_parser.add_argument(
         "page_id",
@@ -1448,7 +1497,7 @@ Environment Variables:
     return parser
 
 
-def main(argv: Optional[list] = None) -> int:
+def main(argv: list | None = None) -> int:
     """
     Main entry point for the CLI.
 

@@ -8,12 +8,11 @@ to Confluence Storage Format.
 import logging
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Any
 
 import mistune
 
 from md2cf.renderers.confluence import ConfluenceStorageFormatRenderer
-
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +28,11 @@ class ConfluenceMacroParser:
     4. Shared content: <!--confluence:info title="Note"-->\nShared\n<!--/confluence-->
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.macro_counter = 0
-        self.macro_map = {}  # Maps placeholder to macro definition
-        self.markdown_content_map = {}  # Maps marker to markdown content for conversion
+        self.macro_map: dict[str, Any] = {}  # Maps placeholder to macro definition
+        # Maps marker to markdown content for conversion
+        self.markdown_content_map: dict[str, Any] = {}
 
     def preprocess(self, markdown_text: str) -> str:
         """
@@ -117,7 +117,7 @@ class ConfluenceMacroParser:
             r')'
         )
 
-        def replace_confluence_macro(match):
+        def replace_confluence_macro(match: re.Match[str]) -> str:
             name = match.group('cf_name')
             params_str = match.group('cf_params').strip() if match.group('cf_params') else ''
             params = self._parse_params(params_str)
@@ -139,7 +139,9 @@ class ConfluenceMacroParser:
                 md_fallback = match.group('md_content').strip() if match.group('md_content') else ''
             elif match.group('cf_shared') is not None:
                 # Variant 4: Shared content (no CF content before -->)
-                shared_content = match.group('md_content').strip() if match.group('md_content') else ''
+                shared_content = (
+                    match.group("md_content").strip() if match.group("md_content") else ""
+                )
 
             # Determine body type
             if name.lower() in ('code', 'noformat', 'sql', 'json', 'xml', 'yaml', 'plantuml'):
@@ -155,7 +157,9 @@ class ConfluenceMacroParser:
             # Convert named colors to hex codes for HTML macros
             if name.lower() == 'html' and content:
                 content = self._convert_named_colors_to_hex(content)
-            macro_html = self._generate_macro_html(name, params, content, body_type, convert_markdown=True)
+            macro_html = self._generate_macro_html(
+                name, params, content, body_type, convert_markdown=True
+            )
             placeholder = self._create_placeholder(macro_html)
 
             # Return placeholder + markdown fallback (if any)
@@ -182,9 +186,12 @@ class ConfluenceMacroParser:
         """
         # Pattern: ![TYPE] followed by content until next ![TYPE] or double newline
         # Matches: ![NOTE], ![INFO], ![WARNING], ![TIP], etc.
-        pattern = r'^(?P<indent>[ \t]*)> \[\!(?P<label>[A-Z]+)\]\r?\n(?P<content>(?:^(?P=indent)> .*(?:\r?\n)?)+)'
+        pattern = (
+            r"^(?P<indent>[ \t]*)> \[\!(?P<label>[A-Z]+)\]\r?\n"
+            r"(?P<content>(?:^(?P=indent)> .*(?:\r?\n)?)+)"
+        )
 
-        def replace_admonition(match):
+        def replace_admonition(match: re.Match[str]) -> str:
             admonition_type = match.group('label').lower()
             content = match.group('content')
 
@@ -205,7 +212,7 @@ class ConfluenceMacroParser:
             macro_name = type_mapping.get(admonition_type, 'info')
 
             # Build parameters
-            params = {}
+            params: dict[str, str] = {}
 
             # Use rich-text-body for admonitions to allow markdown formatting
             body_type = 'rich-text-body'
@@ -216,7 +223,9 @@ class ConfluenceMacroParser:
             content = re.sub(r'(\S)\n(?!\n)', r'\1<br>\n', content)
 
             # Mark content for markdown conversion
-            macro_html = self._generate_macro_html(macro_name, params, content, body_type, convert_markdown=True)
+            macro_html = self._generate_macro_html(
+                macro_name, params, content, body_type, convert_markdown=True
+            )
 
             # Create placeholder
             placeholder = self._create_placeholder(macro_html)
@@ -224,7 +233,7 @@ class ConfluenceMacroParser:
 
         return re.sub(pattern, replace_admonition, text, flags=re.MULTILINE)
 
-    def _parse_params(self, params_str: str) -> Dict[str, str]:
+    def _parse_params(self, params_str: str) -> dict[str, str]:
         """
         Parse parameter string like: name="info" title="Important" color="blue"
 
@@ -246,7 +255,7 @@ class ConfluenceMacroParser:
 
         return params
 
-    def _generate_macro_html(self, name: str, params: Dict[str, str],
+    def _generate_macro_html(self, name: str, params: dict[str, str],
                            content: str, body_type: str,
                            convert_markdown: bool = False) -> str:
         """
@@ -321,7 +330,7 @@ class ConfluenceMacroParser:
         self.macro_map[placeholder] = macro_html
         return placeholder
 
-    def postprocess(self, html: str, converter_instance=None) -> str:
+    def postprocess(self, html: str, converter_instance: Any = None) -> str:
         """
         Replace placeholders with actual macro HTML and convert markdown content.
 
@@ -344,6 +353,7 @@ class ConfluenceMacroParser:
                 # Convert the markdown content to HTML using a temporary converter
                 # to avoid infinite recursion
                 import mistune
+
                 from md2cf.renderers.confluence import ConfluenceStorageFormatRenderer
 
                 temp_renderer = ConfluenceStorageFormatRenderer()
@@ -375,8 +385,8 @@ class ImageAttributesParser:
 
     Stores attributes separately and provides them to the renderer.
     """
-    def __init__(self):
-        self.attributes = {}  # Maps URL to {width, height}
+    def __init__(self) -> None:
+        self.attributes: dict[str, dict[str, str]] = {}  # Maps URL to {width, height}
 
     def preprocess(self, markdown_text: str) -> str:
         """
@@ -392,7 +402,7 @@ class ImageAttributesParser:
         # Pattern to match image with attributes
         pattern = r'!\[([^\]]*)\]\(([^\)]+)\)\s*\{([^}]+)\}'
 
-        def replace_image(match):
+        def replace_image(match: re.Match[str]) -> str:
             alt = match.group(1)
             url = match.group(2).strip()
             attrs_str = match.group(3)
@@ -443,13 +453,13 @@ class MarkdownToConfluence:
 
     def __init__(
         self,
-        base_path: Optional[Union[str, Path]] = None,
-        jira_url: Optional[str] = None,
+        base_path: str | Path | None = None,
+        jira_url: str | None = None,
         add_info_panel: bool = True,
-        markdown_attachment_name: Optional[str] = None,
-        page_id: Optional[str] = None,
-        space_key: Optional[str] = None,
-        page_title: Optional[str] = None
+        markdown_attachment_name: str | None = None,
+        page_id: str | None = None,
+        space_key: str | None = None,
+        page_title: str | None = None
     ) -> None:
         """
         Initialize the converter with Confluence renderer.
@@ -485,7 +495,7 @@ class MarkdownToConfluence:
             ],
         )
         self.base_path = Path(base_path) if base_path else None
-        self.image_references: List[Dict[str, str]] = []
+        self.image_references: list[dict[str, str | None]] = []
         logger.debug("Initialized MarkdownToConfluence converter")
         if self.jira_url:
             logger.debug(f"Jira URL configured: {self.jira_url}")
@@ -588,48 +598,55 @@ class MarkdownToConfluence:
 
             # Create CLI example (simplified - assumes env vars are set)
             cli_example = (
-                f'# Download:<br/>'
-                f'md2cf source {page_id_value}<br/><br/>'
-                f'# Nach Änderungen re-publish:<br/>'
-                f'md2cf publish ./{filename_escaped} --space {space_key_value} --title "{title_value}"'
+                f"# Download:<br/>"
+                f"md2cf source {page_id_value}<br/><br/>"
+                f"# Nach Änderungen re-publish:<br/>"
+                f'md2cf publish ./{filename_escaped} --space {space_key_value} --title '
+                f'"{title_value}"'
             )
 
             # Wrap info panel in expand macro
             return (
                 '<ac:structured-macro ac:name="expand" ac:schema-version="1">'
-                '<ac:parameter ac:name="title">ℹ️ Diese Seite wurde aus Markdown generiert</ac:parameter>'
-                '<ac:rich-text-body>'
+                '<ac:parameter ac:name="title">ℹ️ Diese Seite wurde aus Markdown '
+                'generiert</ac:parameter>'
+                "<ac:rich-text-body>"
                 '<ac:structured-macro ac:name="info" ac:schema-version="1">'
-                '<ac:rich-text-body>'
-                '<p>Diese Seite wurde mit <a href="https://bitbucket.lvm.de/bitbucket/users/m63119/repos/md2cf/browse">md2cf</a> automatisch aus Markdown generiert. '
-                'Original-Datei: '
-                '<ac:link>'
+                "<ac:rich-text-body>"
+                '<p>Diese Seite wurde mit <a '
+                'href="https://bitbucket.lvm.de/bitbucket/users/m63119'
+                '/repos/md2cf/browse">md2cf</a> automatisch aus Markdown generiert. '
+                "Original-Datei: "
+                "<ac:link>"
                 f'<ri:attachment ri:filename="{filename_escaped}" />'
-                '</ac:link>'
-                '</p>'
-                '<p><strong>CLI-Beispiel:</strong></p>'
-                f'<pre>{cli_example}</pre>'
-                '</ac:rich-text-body>'
-                '</ac:structured-macro>'
-                '</ac:rich-text-body>'
-                '</ac:structured-macro>\n'
+                "</ac:link>"
+                "</p>"
+                "<p><strong>CLI-Beispiel:</strong></p>"
+                f"<pre>{cli_example}</pre>"
+                "</ac:rich-text-body>"
+                "</ac:structured-macro>"
+                "</ac:rich-text-body>"
+                "</ac:structured-macro>\n"
             )
         else:
             # No attachment link - also wrap in expand macro
             return (
                 '<ac:structured-macro ac:name="expand" ac:schema-version="1">'
-                '<ac:parameter ac:name="title">ℹ️ Diese Seite wurde aus Markdown generiert</ac:parameter>'
-                '<ac:rich-text-body>'
+                '<ac:parameter ac:name="title">ℹ️ Diese Seite wurde aus Markdown '
+                'generiert</ac:parameter>'
+                "<ac:rich-text-body>"
                 '<ac:structured-macro ac:name="info" ac:schema-version="1">'
-                '<ac:rich-text-body>'
-                '<p>Diese Seite wurde mit <a href="https://bitbucket.lvm.de/bitbucket/users/m63119/repos/md2cf/browse">md2cf</a> automatisch aus Markdown generiert.</p>'
-                '</ac:rich-text-body>'
-                '</ac:structured-macro>'
-                '</ac:rich-text-body>'
-                '</ac:structured-macro>\n'
+                "<ac:rich-text-body>"
+                '<p>Diese Seite wurde mit <a '
+                'href="https://bitbucket.lvm.de/bitbucket/users/m63119'
+                '/repos/md2cf/browse">md2cf</a> automatisch aus Markdown generiert.</p>'
+                "</ac:rich-text-body>"
+                "</ac:structured-macro>"
+                "</ac:rich-text-body>"
+                "</ac:structured-macro>\n"
             )
 
-    def get_image_references(self) -> List[Dict[str, str]]:
+    def get_image_references(self) -> list[dict[str, str | None]]:
         """
         Get list of image references found during conversion.
 
@@ -684,7 +701,7 @@ class MarkdownToConfluence:
             'filename': Path(url).name
         })
 
-    def convert_file(self, file_path: Union[str, Path]) -> str:
+    def convert_file(self, file_path: str | Path) -> str:
         """
         Convert a Markdown file to Confluence Storage Format.
 
@@ -710,22 +727,22 @@ class MarkdownToConfluence:
 
         if not path.is_file():
             logger.error(f"Path is not a file: {path}")
-            raise IOError(f"Path is not a file: {path}")
+            raise OSError(f"Path is not a file: {path}")
 
         logger.info(f"Converting file: {path}")
 
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 markdown_content = f.read()
             return self.convert(markdown_content)
         except Exception as e:
             logger.error(f"Error reading file {path}: {e}")
-            raise IOError(f"Error reading file {path}: {e}")
+            raise OSError(f"Error reading file {path}: {e}") from e
 
     def convert_and_save(
         self,
-        markdown_file: Union[str, Path],
-        output_file: Optional[Union[str, Path]] = None,
+        markdown_file: str | Path,
+        output_file: str | Path | None = None,
     ) -> Path:
         """
         Convert a Markdown file and save the result to a file.
@@ -759,7 +776,7 @@ class MarkdownToConfluence:
             return output_path
         except Exception as e:
             logger.error(f"Error writing to file {output_path}: {e}")
-            raise IOError(f"Error writing to file {output_path}: {e}")
+            raise OSError(f"Error writing to file {output_path}: {e}") from e
 
 
 class MarkdownToJira:
@@ -820,7 +837,7 @@ class MarkdownToJira:
             logger.error(f"Unexpected conversion result type: {type(result)}")
             return str(result)
 
-    def convert_file(self, file_path: Union[str, Path]) -> str:
+    def convert_file(self, file_path: str | Path) -> str:
         """
         Convert a Markdown file to Jira Wiki Markup.
 
@@ -846,22 +863,22 @@ class MarkdownToJira:
 
         if not path.is_file():
             logger.error(f"Path is not a file: {path}")
-            raise IOError(f"Path is not a file: {path}")
+            raise OSError(f"Path is not a file: {path}")
 
         logger.info(f"Converting file to Jira Wiki Markup: {path}")
 
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 markdown_content = f.read()
             return self.convert(markdown_content)
         except Exception as e:
             logger.error(f"Error reading file {path}: {e}")
-            raise IOError(f"Error reading file {path}: {e}")
+            raise OSError(f"Error reading file {path}: {e}") from e
 
     def convert_and_save(
         self,
-        markdown_file: Union[str, Path],
-        output_file: Optional[Union[str, Path]] = None,
+        markdown_file: str | Path,
+        output_file: str | Path | None = None,
     ) -> Path:
         """
         Convert a Markdown file and save the result to a file.
@@ -895,7 +912,7 @@ class MarkdownToJira:
             return output_path
         except Exception as e:
             logger.error(f"Error writing to file {output_path}: {e}")
-            raise IOError(f"Error writing to file {output_path}: {e}")
+            raise OSError(f"Error writing to file {output_path}: {e}") from e
 
 
 def convert_markdown_to_confluence(markdown_content: str) -> str:

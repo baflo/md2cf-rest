@@ -5,24 +5,23 @@ This module provides a FastAPI-based REST API for converting Markdown
 to Confluence Storage Format and publishing to Confluence.
 """
 
-import logging
 import json
+import logging
 import re
-from typing import Any, Dict, List, Optional
-
-from fastapi import FastAPI, HTTPException, Request, UploadFile, Depends, File, Form, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-import requests
-from atlassian.errors import ApiError
-from pydantic import BaseModel, Field
 import tempfile
 from pathlib import Path as PathLib
+from typing import Any
 
-from md2cf.converter import MarkdownToConfluence
+import requests
+from atlassian.errors import ApiError
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
 from md2cf.api.confluence import ConfluenceClient
 from md2cf.api.jira import JiraClient
-
+from md2cf.converter import MarkdownToConfluence
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +49,11 @@ class ConvertResponse(BaseModel):
     class Config:
         json_schema_extra = {
             "example": {
-                "confluence_storage_format": "<h1>Hello World</h1>\n<p>This is <strong>bold</strong> text.</p>\n",
-                "character_count": 55
+                "confluence_storage_format": (
+                    "<h1>Hello World</h1>\n<p>This is "
+                    "<strong>bold</strong> text.</p>\n"
+                ),
+                "character_count": 55,
             }
         }
 
@@ -64,12 +66,26 @@ class PublishRequest(BaseModel):
     token: str = Field(..., description="Personal Access Token or API token")
     space: str = Field(..., description="Space key")
     title: str = Field(..., description="Page title")
-    parent_id: Optional[str] = Field(None, description="Parent page ID (optional)")
+    parent_id: str | None = Field(None, description="Parent page ID (optional)")
     cloud: bool = Field(True, description="Whether this is Confluence Cloud (vs Server)")
-    jira_url: Optional[str] = Field(None, description="Base Jira URL for converting Jira ticket links to macros (e.g., 'https://jira.lvm.de/jira')")
-    add_info_panel: bool = Field(True, description="Whether to add an info panel indicating the page was generated from Markdown")
-    page_id: Optional[str] = Field(None, description="Update exactly this page (renaming it to `title` if needed) instead of looking the page up by title")
-    expected_version: Optional[int] = Field(None, description="Optimistic lock: fail with 409 version_conflict if the page's current version differs (e.g. it was edited in Confluence)")
+    jira_url: str | None = Field(
+        None,
+        description="Base Jira URL for converting Jira ticket links to macros (e.g., 'https://jira.lvm.de/jira')",
+    )
+    add_info_panel: bool = Field(
+        True,
+        description="Whether to add an info panel indicating the page was generated from Markdown",
+    )
+    page_id: str | None = Field(
+        None,
+        description="Update exactly this page (renaming it to `title` if needed) "
+        "instead of looking the page up by title",
+    )
+    expected_version: int | None = Field(
+        None,
+        description="Optimistic lock: fail with 409 version_conflict if the page's "
+        "current version differs (e.g. it was edited in Confluence)",
+    )
 
 
 class PublishError(HTTPException):
@@ -85,14 +101,14 @@ class PublishError(HTTPException):
         self.extra = extra
 
 
-def _redact(text: str, secret: Optional[str]) -> str:
+def _redact(text: str, secret: str | None) -> str:
     """Never echo the token back, even if an upstream error message contains it."""
     if secret:
         text = text.replace(secret, "***")
     return text
 
 
-def _upstream_error(e: Exception, token: Optional[str]) -> Optional[PublishError]:
+def _upstream_error(e: Exception, token: str | None) -> PublishError | None:
     """Translate errors from the Confluence call into client-actionable errors."""
     if isinstance(e, PublishError):
         return e
@@ -125,8 +141,10 @@ class PublishResponse(BaseModel):
     title: str = Field(..., description="Page title")
     space: str = Field(..., description="Space key")
     version: int = Field(..., description="Page version number")
-    last_modified: Optional[str] = Field(None, description="Last modification timestamp (ISO 8601 format)")
-    modified_by: Optional[str] = Field(None, description="User who last modified the page")
+    last_modified: str | None = Field(
+        None, description="Last modification timestamp (ISO 8601 format)"
+    )
+    modified_by: str | None = Field(None, description="User who last modified the page")
     attachments_uploaded: int = Field(0, description="Number of attachments uploaded")
     attachments_failed: int = Field(0, description="Number of attachments that failed to upload")
 
@@ -152,7 +170,7 @@ class SpaceInfo(BaseModel):
     key: str = Field(..., description="Space key")
     name: str = Field(..., description="Space name")
     type: str = Field(..., description="Space type (global, personal)")
-    url: Optional[str] = Field(None, description="Space URL")
+    url: str | None = Field(None, description="Space URL")
 
     class Config:
         json_schema_extra = {
@@ -171,7 +189,7 @@ class SpacesRequest(BaseModel):
     confluence_url: str = Field(..., description="Confluence base URL")
     token: str = Field(..., description="Personal Access Token or API token")
     cloud: bool = Field(True, description="Whether this is Confluence Cloud (vs Server)")
-    search: Optional[str] = Field(None, description="Optional search filter for space name or key")
+    search: str | None = Field(None, description="Optional search filter for space name or key")
     limit: int = Field(25, ge=1, le=100, description="Maximum number of spaces to return")
 
     class Config:
@@ -215,7 +233,7 @@ class SearchPagesRequest(BaseModel):
     token: str = Field(..., description="Personal Access Token or API token")
     cloud: bool = Field(True, description="Whether this is Confluence Cloud (vs Server)")
     query: str = Field(..., description="Search query for page title or content")
-    space: Optional[str] = Field(None, description="Optional space key to restrict search")
+    space: str | None = Field(None, description="Optional space key to restrict search")
     limit: int = Field(25, ge=1, le=100, description="Maximum number of pages to return")
 
     class Config:
@@ -237,7 +255,7 @@ class PageInfo(BaseModel):
     id: str = Field(..., description="Page ID")
     title: str = Field(..., description="Page title")
     space_key: str = Field(..., description="Space key")
-    url: Optional[str] = Field(None, description="Page URL")
+    url: str | None = Field(None, description="Page URL")
 
     class Config:
         json_schema_extra = {
@@ -295,8 +313,8 @@ class SpaceDetailResponse(BaseModel):
     key: str = Field(..., description="Space key")
     name: str = Field(..., description="Space name")
     type: str = Field(..., description="Space type (global, personal)")
-    url: Optional[str] = Field(None, description="Space URL")
-    description: Optional[str] = Field(None, description="Space description")
+    url: str | None = Field(None, description="Space URL")
+    description: str | None = Field(None, description="Space description")
 
     class Config:
         json_schema_extra = {
@@ -333,11 +351,11 @@ class PageDetailResponse(BaseModel):
     id: str = Field(..., description="Page ID")
     title: str = Field(..., description="Page title")
     space_key: str = Field(..., description="Space key")
-    url: Optional[str] = Field(None, description="Page URL")
+    url: str | None = Field(None, description="Page URL")
     version: int = Field(..., description="Page version number")
-    parent_id: Optional[str] = Field(None, description="Parent page ID")
-    created_at: Optional[str] = Field(None, description="Creation timestamp")
-    updated_at: Optional[str] = Field(None, description="Last update timestamp")
+    parent_id: str | None = Field(None, description="Parent page ID")
+    created_at: str | None = Field(None, description="Creation timestamp")
+    updated_at: str | None = Field(None, description="Last update timestamp")
 
     class Config:
         json_schema_extra = {
@@ -371,10 +389,14 @@ class JiraCreateIssueRequest(BaseModel):
     project: str = Field(..., description="Project key (e.g., DEMO)")
     summary: str = Field(..., description="Issue summary/title")
     issue_type: str = Field(..., description="Issue type JSON object, e.g., '{\"id\": \"90\"}'")
-    parent_key: Optional[str] = Field(None, description="Key of the parent issue for sub-tasks")
-    fields: Optional[str] = Field(None, description="A JSON string containing all other fields for the issue.")
+    parent_key: str | None = Field(None, description="Key of the parent issue for sub-tasks")
+    fields: str | None = Field(
+        None, description="A JSON string containing all other fields for the issue."
+    )
     cloud: bool = Field(False, description="Whether this is JIRA Cloud (vs Server/Data Center)")
-    convert_markdown: bool = Field(True, description="Whether to convert description from Markdown to Jira Wiki Markup")
+    convert_markdown: bool = Field(
+        True, description="Whether to convert description from Markdown to Jira Wiki Markup"
+    )
 
     class Config:
         json_schema_extra = {
@@ -383,10 +405,13 @@ class JiraCreateIssueRequest(BaseModel):
                 "token": "YOUR_TOKEN_HERE",
                 "project": "DEMO",
                 "summary": "Dynamic Issue",
-                "issue_type": "{\"id\": \"10001\"}",
+                "issue_type": '{"id": "10001"}',
                 "parent_key": "PROJ-123",
-                "fields": "{\"description\": \"This is a description.\", \"priority\": {\"id\": \"2\"}, \"labels\": [\"dynamic\", \"api\"]}",
-                "cloud": False
+                "fields": (
+                    '{"description": "This is a description.", '
+                    '"priority": {"id": "2"}, "labels": ["dynamic", "api"]}'
+                ),
+                "cloud": False,
             }
         }
 
@@ -396,7 +421,9 @@ class JiraUpdateIssueRequest(BaseModel):
 
     jira_url: str = Field(..., description="JIRA base URL")
     token: str = Field(..., description="Personal Access Token")
-    fields: Dict[str, Any] = Field(..., description="Issue fields to update in JIRA format (transparently passed to JIRA API)")
+    fields: dict[str, Any] = Field(
+        ..., description="Issue fields to update in JIRA format (transparently passed to JIRA API)"
+    )
     cloud: bool = Field(False, description="Whether this is JIRA Cloud (vs Server/Data Center)")
 
     class Config:
@@ -422,13 +449,13 @@ class JiraIssueResponse(BaseModel):
     key: str = Field(..., description="Issue key (e.g., PROJ-123)")
     id: str = Field(..., description="Issue ID")
     url: str = Field(..., description="Issue URL")
-    summary: Optional[str] = Field(None, description="Issue summary")
-    status: Optional[str] = Field(None, description="Issue status")
-    issue_type: Optional[str] = Field(None, description="Issue type")
-    priority: Optional[str] = Field(None, description="Issue priority")
-    assignee: Optional[str] = Field(None, description="Assignee name")
-    created: Optional[str] = Field(None, description="Creation timestamp")
-    updated: Optional[str] = Field(None, description="Last update timestamp")
+    summary: str | None = Field(None, description="Issue summary")
+    status: str | None = Field(None, description="Issue status")
+    issue_type: str | None = Field(None, description="Issue type")
+    priority: str | None = Field(None, description="Issue priority")
+    assignee: str | None = Field(None, description="Assignee name")
+    created: str | None = Field(None, description="Creation timestamp")
+    updated: str | None = Field(None, description="Last update timestamp")
     attachments_uploaded: int = Field(0, description="Number of attachments uploaded")
     attachments_failed: int = Field(0, description="Number of attachments that failed to upload")
 
@@ -461,12 +488,14 @@ class JiraIssueDetailResponse(BaseModel):
     url: str = Field(..., description="Browser URL to view the issue")
 
     # Complete fields object from JIRA
-    fields: Dict[str, Any] = Field(..., description="All issue fields as returned by JIRA API")
+    fields: dict[str, Any] = Field(..., description="All issue fields as returned by JIRA API")
 
     # Additional metadata if available
-    expand: Optional[str] = Field(None, description="Expanded properties")
-    transitions: Optional[List[Dict[str, Any]]] = Field(None, description="Available transitions if requested")
-    changelog: Optional[Dict[str, Any]] = Field(None, description="Change history if requested")
+    expand: str | None = Field(None, description="Expanded properties")
+    transitions: list[dict[str, Any]] | None = Field(
+        None, description="Available transitions if requested"
+    )
+    changelog: dict[str, Any] | None = Field(None, description="Change history if requested")
 
     class Config:
         json_schema_extra = {
@@ -515,7 +544,11 @@ class JiraSearchRequest(BaseModel):
     jql: str = Field(..., description='JQL query (e.g., "project = DEMO AND status = Open")')
     start: int = Field(0, ge=0, description="Starting index for pagination")
     limit: int = Field(50, ge=1, le=100, description="Maximum number of results")
-    fields: Optional[str] = Field(None, description='Comma-separated list of fields to include (e.g., "summary,status,assignee"). If not specified, returns default fields.')
+    fields: str | None = Field(
+        None,
+        description='Comma-separated list of fields to include (e.g., "summary,status,assignee"). '
+                    'If not specified, returns default fields.',
+    )
     cloud: bool = Field(False, description="Whether this is JIRA Cloud (vs Server/Data Center)")
 
     class Config:
@@ -539,7 +572,7 @@ class JiraSearchIssue(BaseModel):
     id: str = Field(..., description="Issue ID")
     self: str = Field(..., description="JIRA REST API URL for this issue")
     url: str = Field(..., description="Browser URL to view the issue")
-    fields: Dict[str, Any] = Field(..., description="All issue fields as returned by JIRA API")
+    fields: dict[str, Any] = Field(..., description="All issue fields as returned by JIRA API")
 
     class Config:
         json_schema_extra = {
@@ -563,7 +596,7 @@ class JiraSearchIssue(BaseModel):
 class JiraSearchResponse(BaseModel):
     """Response model for JIRA issue search with transparent field access."""
 
-    issues: List[JiraSearchIssue] = Field(..., description="List of found issues")
+    issues: list[JiraSearchIssue] = Field(..., description="List of found issues")
     total: int = Field(..., description="Total number of issues found")
     start_at: int = Field(..., description="Starting index")
     max_results: int = Field(..., description="Maximum results per page")
@@ -597,7 +630,7 @@ class JiraProjectInfo(BaseModel):
     key: str = Field(..., description="Project key")
     name: str = Field(..., description="Project name")
     project_type: str = Field(..., description="Project type")
-    description: Optional[str] = Field(None, description="Project description")
+    description: str | None = Field(None, description="Project description")
 
     class Config:
         json_schema_extra = {
@@ -632,7 +665,7 @@ class JiraProjectsRequest(BaseModel):
 class JiraProjectsResponse(BaseModel):
     """Response model for listing JIRA projects."""
 
-    projects: List[JiraProjectInfo] = Field(..., description="List of projects")
+    projects: list[JiraProjectInfo] = Field(..., description="List of projects")
     total: int = Field(..., description="Total number of projects")
 
     class Config:
@@ -657,8 +690,12 @@ class JiraCreateMetaRequest(BaseModel):
 
     jira_url: str = Field(..., description="JIRA base URL")
     token: str = Field(..., description="Personal Access Token")
-    project_keys: Optional[List[str]] = Field(None, description="Optional list of project keys to filter")
-    issue_type_names: Optional[List[str]] = Field(None, description="Optional list of issue type names to filter")
+    project_keys: list[str] | None = Field(
+        None, description="Optional list of project keys to filter"
+    )
+    issue_type_names: list[str] | None = Field(
+        None, description="Optional list of issue type names to filter"
+    )
     cloud: bool = Field(False, description="Whether this is JIRA Cloud (vs Server/Data Center)")
 
     class Config:
@@ -676,7 +713,9 @@ class JiraCreateMetaRequest(BaseModel):
 class JiraCreateMetaResponse(BaseModel):
     """Response model for issue creation metadata."""
 
-    projects: List[Dict[str, Any]] = Field(..., description="List of projects with issue types and field definitions")
+    projects: list[dict[str, Any]] = Field(
+        ..., description="List of projects with issue types and field definitions"
+    )
 
     class Config:
         json_schema_extra = {
@@ -707,7 +746,7 @@ class JiraUsersRequest(BaseModel):
     jira_url: str = Field(..., description="JIRA base URL")
     token: str = Field(..., description="Personal Access Token")
     query: str = Field(..., description="Search term (username, display name, or email)")
-    project: Optional[str] = Field(None, description="Optional project key to find assignable users")
+    project: str | None = Field(None, description="Optional project key to find assignable users")
     max_results: int = Field(50, ge=1, le=100, description="Maximum number of results")
     cloud: bool = Field(False, description="Whether this is JIRA Cloud (vs Server/Data Center)")
 
@@ -727,10 +766,10 @@ class JiraUsersRequest(BaseModel):
 class JiraUserInfo(BaseModel):
     """Model for a JIRA user."""
 
-    account_id: Optional[str] = Field(None, description="User account ID (Cloud)")
-    name: Optional[str] = Field(None, description="Username (Server)")
+    account_id: str | None = Field(None, description="User account ID (Cloud)")
+    name: str | None = Field(None, description="Username (Server)")
     display_name: str = Field(..., description="Display name")
-    email_address: Optional[str] = Field(None, description="Email address")
+    email_address: str | None = Field(None, description="Email address")
     active: bool = Field(True, description="Whether the user is active")
 
     class Config:
@@ -747,7 +786,7 @@ class JiraUserInfo(BaseModel):
 class JiraUsersResponse(BaseModel):
     """Response model for user search."""
 
-    users: List[JiraUserInfo] = Field(..., description="List of found users")
+    users: list[JiraUserInfo] = Field(..., description="List of found users")
     total: int = Field(..., description="Total number of users found")
 
     class Config:
@@ -786,7 +825,9 @@ class JiraEditMetaRequest(BaseModel):
 class JiraEditMetaResponse(BaseModel):
     """Response model for issue edit metadata."""
 
-    fields: Dict[str, Any] = Field(..., description="Dictionary of editable fields with their definitions")
+    fields: dict[str, Any] = Field(
+        ..., description="Dictionary of editable fields with their definitions"
+    )
 
     class Config:
         json_schema_extra = {
@@ -839,7 +880,7 @@ class JiraFieldInfo(BaseModel):
     id: str = Field(..., description="Field ID")
     name: str = Field(..., description="Field name")
     custom: bool = Field(..., description="Whether this is a custom field")
-    schema_type: Optional[str] = Field(None, description="Field schema type")
+    schema_type: str | None = Field(None, description="Field schema type")
 
     class Config:
         json_schema_extra = {
@@ -855,7 +896,7 @@ class JiraFieldInfo(BaseModel):
 class JiraFieldsResponse(BaseModel):
     """Response model for fields."""
 
-    fields: List[Dict[str, Any]] = Field(..., description="List of available fields")
+    fields: list[dict[str, Any]] = Field(..., description="List of available fields")
     total: int = Field(..., description="Total number of fields")
 
     class Config:
@@ -941,20 +982,30 @@ async def convert_markdown(request: ConvertRequest) -> ConvertResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Conversion failed: {str(e)}"
-        )
-    
+        ) from e
+
+
 def publish_request_form(
     markdown: str = Form(..., description="Markdown content to convert and publish"),
     confluence_url: str = Form(..., description="Confluence base URL"),
     token: str = Form(..., description="Personal Access Token or API token"),
     space: str = Form(..., description="Space key"),
     title: str = Form(..., description="Page title"),
-    parent_id: Optional[str] = Form(None, description="Parent page ID (optional)"),
+    parent_id: str | None = Form(None, description="Parent page ID (optional)"),
     cloud: bool = Form(True, description="Whether this is Confluence Cloud (vs Server)"),
-    jira_url: Optional[str] = Form(None, description="Base Jira URL for converting Jira ticket links to macros"),
-    add_info_panel: bool = Form(True, description="Whether to add an info panel indicating the page was generated from Markdown"),
-    page_id: Optional[str] = Form(None, description="Update exactly this page instead of looking it up by title"),
-    expected_version: Optional[int] = Form(None, description="Fail with 409 if the page's current version differs"),
+    jira_url: str | None = Form(
+        None, description="Base Jira URL for converting Jira ticket links to macros"
+    ),
+    add_info_panel: bool = Form(
+        True,
+        description="Whether to add an info panel indicating the page was generated from Markdown",
+    ),
+    page_id: str | None = Form(
+        None, description="Update exactly this page instead of looking it up by title"
+    ),
+    expected_version: int | None = Form(
+        None, description="Fail with 409 if the page's current version differs"
+    ),
 ) -> PublishRequest:
     """Helper function to create PublishRequest from form data."""
     return PublishRequest(
@@ -975,7 +1026,7 @@ def publish_request_form(
 @app.post("/publish", response_model=PublishResponse, status_code=status.HTTP_201_CREATED)
 async def publish_to_confluence(
     request: PublishRequest = Depends(publish_request_form),
-    attachments: List[UploadFile] = None,
+    attachments: list[UploadFile] | None = None,
 ) -> PublishResponse:
     """
     Convert Markdown and publish to Confluence with optional attachments.
@@ -1007,21 +1058,22 @@ async def publish_to_confluence(
     try:
         # Create a temporary directory for attachments
         temp_dir = tempfile.mkdtemp()
-        attachment_paths = {}
+        attachment_paths: dict[str, str] = {}
 
         # Save uploaded files to temp directory with their original filenames
         # Handle case where attachments is None (no files uploaded)
         for attachment in (attachments or []):
-            # Use original filename in temp directory
-            temp_path = PathLib(temp_dir) / attachment.filename
+            # Use only the base name: a client-supplied "../x" must not escape temp_dir
+            safe_name = PathLib(attachment.filename or "attachment").name or "attachment"
+            temp_path = PathLib(temp_dir) / safe_name
 
             # Write uploaded content
             content_bytes = await attachment.read()
             temp_path.write_bytes(content_bytes)
 
             # Store mapping of filename to temp path
-            attachment_paths[attachment.filename] = str(temp_path)
-            logger.info(f"Saved attachment: {attachment.filename} to {temp_path}")
+            attachment_paths[safe_name] = str(temp_path)
+            logger.info(f"Saved attachment: {safe_name} to {temp_path}")
 
         # Determine markdown attachment filename
         # We'll use the page title as the markdown filename, but sanitize it for filesystem
@@ -1132,7 +1184,7 @@ async def publish_to_confluence(
         # Create or update page
         if request.page_id:
             page = client.update_page(
-                page_id=page_id,
+                page_id=request.page_id,
                 title=request.title,
                 body=content,
                 parent_id=request.parent_id
@@ -1173,7 +1225,10 @@ async def publish_to_confluence(
 
         # Fetch the page again with full version details to ensure we have all metadata
         # The create/update response might not include all version.by details
-        page = client.get_page_by_id(page_id, expand="version,space")
+        refreshed = client.get_page_by_id(page_id, expand="version,space")
+        if refreshed is None:
+            raise RuntimeError(f"Page {page_id} disappeared right after publishing")
+        page = refreshed
 
         # Upload the original markdown as attachment (if info panel is enabled)
         if request.add_info_panel:
@@ -1204,7 +1259,8 @@ async def publish_to_confluence(
             missing_attachments = referenced_filenames - uploaded_filenames
             if missing_attachments:
                 logger.warning(
-                    f"Markdown references images that are not in attachments: {missing_attachments}. "
+                    "Markdown references images that are not in attachments: "
+                    f"{missing_attachments}. "
                     f"These image references will be broken in Confluence."
                 )
 
@@ -1216,12 +1272,12 @@ async def publish_to_confluence(
                 )
 
         # Upload all provided attachments
-        for filename, temp_path in attachment_paths.items():
+        for filename, upload_path in attachment_paths.items():
             try:
                 client.attach_file(
                     page_id=page_id,
-                    file_path=temp_path,
-                    comment=f"Uploaded via REST API"
+                    file_path=upload_path,
+                    comment="Uploaded via REST API"
                 )
                 logger.info(f"Uploaded attachment: {filename}")
                 uploaded_count += 1
@@ -1233,7 +1289,11 @@ async def publish_to_confluence(
         version_info = page.get("version", {})
         last_modified = version_info.get("when")  # ISO 8601 timestamp
         modified_by_data = version_info.get("by", {})
-        modified_by = modified_by_data.get("email") or modified_by_data.get("displayName") or modified_by_data.get("username")
+        modified_by = (
+            modified_by_data.get("email")
+            or modified_by_data.get("displayName")
+            or modified_by_data.get("username")
+        )
 
         return PublishResponse(
             page_id=page["id"],
@@ -1255,13 +1315,13 @@ async def publish_to_confluence(
         mapped = _upstream_error(e, request.token)
         if mapped:
             logger.error(f"Publishing failed ({mapped.code}): {mapped.detail}")
-            raise mapped
+            raise mapped from e
         message = _redact(str(e), request.token)
         logger.error(f"Publishing failed: {message}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Publishing failed: {message}"
-        )
+        ) from e
     finally:
         # Clean up temporary directory and all files
         if temp_dir:
@@ -1321,7 +1381,7 @@ async def list_spaces(request: SpacesRequest) -> SpacesResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to list spaces: {str(e)}"
-        )
+        ) from e
 
 
 @app.post("/space/{space_key}", response_model=SpaceDetailResponse, status_code=status.HTTP_200_OK)
@@ -1361,7 +1421,11 @@ async def get_space(space_key: str, request: GetSpaceRequest) -> SpaceDetailResp
             name=space["name"],
             type=space.get("type", "global"),
             url=space.get("_links", {}).get("webui"),
-            description=space.get("description", {}).get("plain", {}).get("value") if isinstance(space.get("description"), dict) else None
+            description=(
+                space.get("description", {}).get("plain", {}).get("value")
+                if isinstance(space.get("description"), dict)
+                else None
+            ),
         )
 
     except HTTPException:
@@ -1371,7 +1435,7 @@ async def get_space(space_key: str, request: GetSpaceRequest) -> SpaceDetailResp
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get space: {str(e)}"
-        )
+        ) from e
 
 
 @app.post("/page/{page_id}", response_model=PageDetailResponse, status_code=status.HTTP_200_OK)
@@ -1434,7 +1498,7 @@ async def get_page(page_id: str, request: GetPageRequest) -> PageDetailResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get page: {str(e)}"
-        )
+        ) from e
 
 
 @app.post("/search-pages", response_model=SearchPagesResponse, status_code=status.HTTP_200_OK)
@@ -1485,7 +1549,7 @@ async def search_pages(request: SearchPagesRequest) -> SearchPagesResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to search pages: {str(e)}"
-        )
+        ) from e
 
 
 def jira_create_issue_form(
@@ -1493,11 +1557,15 @@ def jira_create_issue_form(
     token: str = Form(..., description="Personal Access Token"),
     project: str = Form(..., description="Project key (e.g., DEMO)"),
     summary: str = Form(..., description="Issue summary/title"),
-    issue_type: str = Form(..., description="Issue type JSON object, e.g., '{\"id\": \"90\"}'"),
-    parent_key: Optional[str] = Form(None, description="Key of the parent issue for sub-tasks"),
-    fields: Optional[str] = Form(None, description="A JSON string containing all other fields for the issue."),
+    issue_type: str = Form(..., description='Issue type JSON object, e.g., \'{"id": "90"}\''),
+    parent_key: str | None = Form(None, description="Key of the parent issue for sub-tasks"),
+    fields: str | None = Form(
+        None, description="A JSON string containing all other fields for the issue."
+    ),
     cloud: bool = Form(False, description="Whether this is JIRA Cloud (vs Server/Data Center)"),
-    convert_markdown: bool = Form(True, description="Whether to convert description from Markdown to Jira Wiki Markup"),
+    convert_markdown: bool = Form(
+        True, description="Whether to convert description from Markdown to Jira Wiki Markup"
+    ),
 ) -> JiraCreateIssueRequest:
     """Helper function to create JiraCreateIssueRequest from form data."""
     return JiraCreateIssueRequest(
@@ -1516,7 +1584,7 @@ def jira_create_issue_form(
 @app.post("/jira/create", response_model=JiraIssueResponse, status_code=status.HTTP_201_CREATED)
 async def create_jira_issue(
     request: JiraCreateIssueRequest = Depends(jira_create_issue_form),
-    attachments: List[UploadFile] = File(None),
+    attachments: list[UploadFile] = File(None),
 ) -> JiraIssueResponse:
     """
     Create a new JIRA issue with optional attachments.
@@ -1540,21 +1608,22 @@ async def create_jira_issue(
     try:
         # Create a temporary directory for attachments
         temp_dir = tempfile.mkdtemp()
-        attachment_paths = {}
+        attachment_paths: dict[str, str] = {}
 
         # Save uploaded files to temp directory with their original filenames
         # Handle case where attachments is None (no files uploaded)
         for attachment in (attachments or []):
-            # Use original filename in temp directory
-            temp_path = PathLib(temp_dir) / attachment.filename
+            # Use only the base name: a client-supplied "../x" must not escape temp_dir
+            safe_name = PathLib(attachment.filename or "attachment").name or "attachment"
+            temp_path = PathLib(temp_dir) / safe_name
 
             # Write uploaded content
             content_bytes = await attachment.read()
             temp_path.write_bytes(content_bytes)
 
             # Store mapping of filename to temp path
-            attachment_paths[attachment.filename] = str(temp_path)
-            logger.info(f"Saved attachment: {attachment.filename} to {temp_path}")
+            attachment_paths[safe_name] = str(temp_path)
+            logger.info(f"Saved attachment: {safe_name} to {temp_path}")
 
         # Initialize JIRA client
         client = JiraClient(
@@ -1574,7 +1643,7 @@ async def create_jira_issue(
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Invalid JSON format for fields"
-                )
+                ) from None
 
         issue = client.create_issue(
             project=request.project,
@@ -1593,12 +1662,12 @@ async def create_jira_issue(
         uploaded_count = 0
         failed_count = 0
 
-        for filename, temp_path in attachment_paths.items():
+        for filename, upload_path in attachment_paths.items():
             try:
                 client.attach_file(
                     issue_key=issue_key,
-                    file_path=temp_path,
-                    comment=f"Uploaded via REST API"
+                    file_path=upload_path,
+                    comment="Uploaded via REST API"
                 )
                 logger.info(f"Uploaded attachment to {issue_key}: {filename}")
                 uploaded_count += 1
@@ -1622,7 +1691,7 @@ async def create_jira_issue(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to create issue: {str(e)}"
-        )
+        ) from e
     finally:
         # Clean up temporary directory and all files
         if temp_dir:
@@ -1634,8 +1703,14 @@ async def create_jira_issue(
                 logger.error(f"Failed to delete temp directory {temp_dir}: {e}")
 
 
-@app.put("/jira/issue/{issue_key}", response_model=JiraIssueDetailResponse, status_code=status.HTTP_200_OK)
-async def update_jira_issue(issue_key: str, request: JiraUpdateIssueRequest) -> JiraIssueDetailResponse:
+@app.put(
+    "/jira/issue/{issue_key}",
+    response_model=JiraIssueDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def update_jira_issue(
+    issue_key: str, request: JiraUpdateIssueRequest
+) -> JiraIssueDetailResponse:
     """
     Update an existing JIRA issue with transparent data format.
 
@@ -1700,10 +1775,14 @@ async def update_jira_issue(issue_key: str, request: JiraUpdateIssueRequest) -> 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to update issue: {str(e)}"
-        )
+        ) from e
 
 
-@app.post("/jira/issue/{issue_key}", response_model=JiraIssueDetailResponse, status_code=status.HTTP_200_OK)
+@app.post(
+    "/jira/issue/{issue_key}",
+    response_model=JiraIssueDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
 async def get_jira_issue(issue_key: str, request: JiraGetIssueRequest) -> JiraIssueDetailResponse:
     """
     Get a JIRA issue by key with complete raw data from JIRA API.
@@ -1760,7 +1839,7 @@ async def get_jira_issue(issue_key: str, request: JiraGetIssueRequest) -> JiraIs
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get issue: {str(e)}"
-        )
+        ) from e
 
 
 @app.post("/jira/search", response_model=JiraSearchResponse, status_code=status.HTTP_200_OK)
@@ -1826,7 +1905,7 @@ async def search_jira_issues(request: JiraSearchRequest) -> JiraSearchResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to search issues: {error_msg} (type: {type(e).__name__})"
-        )
+        ) from e
 
 
 @app.post("/jira/projects", response_model=JiraProjectsResponse, status_code=status.HTTP_200_OK)
@@ -1892,10 +1971,12 @@ async def list_jira_projects(request: JiraProjectsRequest) -> JiraProjectsRespon
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=detail_msg
-        )
+        ) from e
 
 
-@app.post("/jira/create-meta", response_model=JiraCreateMetaResponse, status_code=status.HTTP_200_OK)
+@app.post(
+    "/jira/create-meta", response_model=JiraCreateMetaResponse, status_code=status.HTTP_200_OK
+)
 async def get_jira_create_meta(request: JiraCreateMetaRequest) -> JiraCreateMetaResponse:
     """
     Get metadata for creating JIRA issues (fields, allowed values, etc.).
@@ -1938,10 +2019,14 @@ async def get_jira_create_meta(request: JiraCreateMetaRequest) -> JiraCreateMeta
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get create metadata: {str(e)}"
-        )
+        ) from e
 
 
-@app.post("/jira/issue/{issue_key}/edit-meta", response_model=JiraEditMetaResponse, status_code=status.HTTP_200_OK)
+@app.post(
+    "/jira/issue/{issue_key}/edit-meta",
+    response_model=JiraEditMetaResponse,
+    status_code=status.HTTP_200_OK,
+)
 async def get_jira_edit_meta(issue_key: str, request: JiraEditMetaRequest) -> JiraEditMetaResponse:
     """
     Get metadata for editing a JIRA issue (fields, allowed values, etc.).
@@ -1982,7 +2067,7 @@ async def get_jira_edit_meta(issue_key: str, request: JiraEditMetaRequest) -> Ji
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get edit metadata: {str(e)}"
-        )
+        ) from e
 
 
 @app.post("/jira/users", response_model=JiraUsersResponse, status_code=status.HTTP_200_OK)
@@ -2054,7 +2139,7 @@ async def search_jira_users(request: JiraUsersRequest) -> JiraUsersResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to search users: {str(e)}"
-        )
+        ) from e
 
 
 @app.post("/jira/fields", response_model=JiraFieldsResponse, status_code=status.HTTP_200_OK)
@@ -2095,7 +2180,7 @@ async def get_jira_fields(request: JiraFieldsRequest) -> JiraFieldsResponse:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get fields: {str(e)}"
-        )
+        ) from e
 
 
 def create_app() -> FastAPI:

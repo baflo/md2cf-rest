@@ -7,7 +7,7 @@ name = "md2cf"
 version = "0.1.0"
 description = "Convert Markdown to Confluence Storage Format and publish to Confluence"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
     {name = "Your Name", email = "your.email@example.com"}
@@ -18,16 +18,15 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
 ]
 
 dependencies = [
     "mistune>=3.0.0",
-    "atlassian-python-api>=3.41.0",
+    "atlassian-python-api>=3.41.0,<5",
     "requests>=2.31.0",
     "python-multipart (>=0.0.20,<0.0.21)",
     "pyyaml>=6.0",
@@ -45,7 +44,10 @@ dev = [
     "black>=23.7.0",
     "isort>=5.12.0",
     "mypy>=1.5.0",
-    "ruff>=0.0.285",
+    "ruff>=0.4.0",
+    "httpx>=0.24.0",
+    "types-requests",
+    "types-PyYAML",
 ]
 
 [project.scripts]
@@ -64,7 +66,7 @@ exclude = ["tests*", "examples*"]
 
 [tool.black]
 line-length = 100
-target-version = ['py38']
+target-version = ['py310']
 include = '\.pyi?$'
 
 [tool.isort]
@@ -73,7 +75,8 @@ line_length = 100
 skip_gitignore = true
 
 [tool.mypy]
-python_version = "3.8"
+plugins = ["pydantic.mypy"]
+python_version = "3.10"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -83,6 +86,17 @@ strict_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 
+# The API wrappers pass through JSON from atlassian-python-api, which is untyped
+# (every call returns Any). Their declared return types document the JSON shape;
+# casting each pass-through would add noise without adding checking.
+[[tool.mypy.overrides]]
+module = ["md2cf.api.*"]
+warn_return_any = false
+
+[[tool.mypy.overrides]]
+module = ["atlassian.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "7.0"
 addopts = "-ra -q --strict-markers --cov=md2cf --cov-report=term-missing"
@@ -91,9 +105,15 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
-target-version = "py38"
+target-version = "py310"
+
+[tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "PT"]
 ignore = []
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency markers are meant to be used as argument defaults
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]
 
 [tool.coverage.run]
 source = ["md2cf"]

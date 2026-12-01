@@ -5,10 +5,11 @@ This module provides utilities for handling YAML frontmatter in Markdown files.
 Frontmatter is used to store metadata about Confluence pages.
 """
 
-import re
-from typing import Dict, Any, Tuple, Optional
-import yaml
 import logging
+import re
+from typing import Any
+
+import yaml
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +19,11 @@ class FrontmatterMetadata:
 
     def __init__(
         self,
-        page_id: Optional[str] = None,
-        space_key: Optional[str] = None,
-        title: Optional[str] = None,
-        version: Optional[int] = None,
-        parent_id: Optional[str] = None,
+        page_id: str | None = None,
+        space_key: str | None = None,
+        title: str | None = None,
+        version: int | None = None,
+        parent_id: str | None = None,
     ):
         """
         Initialize frontmatter metadata.
@@ -40,9 +41,9 @@ class FrontmatterMetadata:
         self.version = version
         self.parent_id = parent_id
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert metadata to dictionary for YAML serialization."""
-        result = {}
+        result: dict[str, Any] = {}
         if self.page_id:
             result['confluence_page_id'] = self.page_id
         if self.space_key:
@@ -56,7 +57,7 @@ class FrontmatterMetadata:
         return result
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'FrontmatterMetadata':
+    def from_dict(cls, data: dict[str, Any]) -> 'FrontmatterMetadata':
         """Create metadata from dictionary."""
         return cls(
             page_id=data.get('confluence_page_id'),
@@ -77,7 +78,7 @@ class FrontmatterMetadata:
         ])
 
 
-def extract_frontmatter(content: str) -> Tuple[Optional[Dict[str, Any]], str]:
+def extract_frontmatter(content: str) -> tuple[dict[str, Any] | None, str]:
     """
     Extract YAML frontmatter from Markdown content.
 
@@ -162,7 +163,7 @@ def add_frontmatter(content: str, metadata: FrontmatterMetadata) -> str:
     return content
 
 
-def parse_frontmatter_metadata(content: str) -> Tuple[FrontmatterMetadata, str]:
+def parse_frontmatter_metadata(content: str) -> tuple[FrontmatterMetadata, str]:
     """
     Parse Confluence metadata from frontmatter.
 

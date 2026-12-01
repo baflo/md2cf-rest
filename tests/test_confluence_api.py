@@ -32,7 +32,7 @@ class TestClientInitialization:
     def test_init_cloud(self) -> None:
         """Test initialization for Confluence Cloud."""
         with patch("md2cf.api.confluence.Confluence") as mock_conf:
-            client = ConfluenceClient(
+            ConfluenceClient(
                 url="https://test.atlassian.net",
                 token="test-token",
                 cloud=True,
@@ -47,7 +47,7 @@ class TestClientInitialization:
     def test_init_server(self) -> None:
         """Test initialization for Confluence Server."""
         with patch("md2cf.api.confluence.Confluence") as mock_conf:
-            client = ConfluenceClient(
+            ConfluenceClient(
                 url="https://confluence.internal.com",
                 token="test-token",
                 cloud=False,
@@ -62,7 +62,7 @@ class TestClientInitialization:
     def test_init_no_ssl_verify(self) -> None:
         """Test initialization with SSL verification disabled."""
         with patch("md2cf.api.confluence.Confluence") as mock_conf:
-            client = ConfluenceClient(
+            ConfluenceClient(
                 url="https://test.atlassian.net",
                 token="test-token",
                 verify_ssl=False,
