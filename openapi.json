@@ -844,6 +844,30 @@
             "title": "Add Info Panel",
             "description": "Whether to add an info panel indicating the page was generated from Markdown",
             "default": true
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id",
+            "description": "Update exactly this page instead of looking it up by title"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version",
+            "description": "Fail with 409 if the page's current version differs"
           }
         },
         "type": "object",

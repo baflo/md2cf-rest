@@ -12,8 +12,11 @@ import tempfile
 from pathlib import Path as PathLib
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+import requests
+from atlassian.errors import ApiError
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from md2cf.api.confluence import ConfluenceClient
@@ -73,6 +76,61 @@ class PublishRequest(BaseModel):
         True,
         description="Whether to add an info panel indicating the page was generated from Markdown",
     )
+    page_id: str | None = Field(
+        None,
+        description="Update exactly this page (renaming it to `title` if needed) "
+        "instead of looking the page up by title",
+    )
+    expected_version: int | None = Field(
+        None,
+        description="Optimistic lock: fail with 409 version_conflict if the page's "
+        "current version differs (e.g. it was edited in Confluence)",
+    )
+
+
+class PublishError(HTTPException):
+    """HTTPException with a machine-readable error code for clients.
+
+    Rendered as {"detail": str, "code": str, ...extra}; `detail` stays a plain
+    string so existing clients keep working.
+    """
+
+    def __init__(self, status_code: int, code: str, detail: str, **extra: Any) -> None:
+        super().__init__(status_code=status_code, detail=detail)
+        self.code = code
+        self.extra = extra
+
+
+def _redact(text: str, secret: str | None) -> str:
+    """Never echo the token back, even if an upstream error message contains it."""
+    if secret:
+        text = text.replace(secret, "***")
+    return text
+
+
+def _upstream_error(e: Exception, token: str | None) -> PublishError | None:
+    """Translate errors from the Confluence call into client-actionable errors."""
+    if isinstance(e, PublishError):
+        return e
+    if isinstance(e, (requests.ConnectionError, requests.Timeout)):
+        return PublishError(
+            status.HTTP_502_BAD_GATEWAY, "confluence_unreachable",
+            _redact(f"Confluence is not reachable: {e}", token))
+    response = getattr(e, "response", None)
+    code = getattr(response, "status_code", None)
+    if code == 401:
+        return PublishError(
+            status.HTTP_401_UNAUTHORIZED, "auth_failed",
+            "Confluence rejected the token (expired, revoked or invalid)")
+    if code == 403:
+        return PublishError(
+            status.HTTP_403_FORBIDDEN, "forbidden",
+            "The token is valid but lacks permission for this space or page")
+    if "already exists" in str(e).lower():
+        return PublishError(
+            status.HTTP_409_CONFLICT, "title_conflict",
+            _redact(f"Another page with this title already exists in the space: {e}", token))
+    return None
 
 
 class PublishResponse(BaseModel):
@@ -876,6 +934,14 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(PublishError)
+async def publish_error_handler(request: Request, exc: PublishError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code, **exc.extra},
+    )
+
+
 @app.get("/", response_model=HealthResponse)
 async def root() -> HealthResponse:
     """Root endpoint - health check."""
@@ -934,6 +1000,12 @@ def publish_request_form(
         True,
         description="Whether to add an info panel indicating the page was generated from Markdown",
     ),
+    page_id: str | None = Form(
+        None, description="Update exactly this page instead of looking it up by title"
+    ),
+    expected_version: int | None = Form(
+        None, description="Fail with 409 if the page's current version differs"
+    ),
 ) -> PublishRequest:
     """Helper function to create PublishRequest from form data."""
     return PublishRequest(
@@ -945,7 +1017,9 @@ def publish_request_form(
         parent_id=parent_id,
         cloud=cloud,
         jira_url=jira_url,
-        add_info_panel=add_info_panel
+        add_info_panel=add_info_panel,
+        page_id=page_id or None,
+        expected_version=expected_version,
     )
 
 
@@ -1018,16 +1092,42 @@ async def publish_to_confluence(
             cloud=request.cloud
         )
 
-        # Verify space exists
-        space_info = client.get_space(request.space)
+        # Verify space exists (atlassian-python-api raises ApiError for an unknown space)
+        try:
+            space_info = client.get_space(request.space)
+        except ApiError:
+            space_info = None
         if not space_info:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Space '{request.space}' not found"
+            raise PublishError(
+                status.HTTP_404_NOT_FOUND, "space_not_found",
+                f"Space '{request.space}' not found (or the token cannot see it)"
             )
 
-        # Check if page already exists by title
-        existing_page = client.get_page_by_title(space=request.space, title=request.title)
+        if request.page_id:
+            # Update a known page by ID: survives renames of the title
+            try:
+                existing_page = client.get_page_by_id(request.page_id, expand="version,space")
+            except ApiError:
+                existing_page = None
+            if not existing_page:
+                raise PublishError(
+                    status.HTTP_404_NOT_FOUND, "page_not_found",
+                    f"Page {request.page_id} does not exist (deleted?)"
+                )
+        else:
+            # Check if page already exists by title
+            existing_page = client.get_page_by_title(space=request.space, title=request.title)
+
+        if existing_page and request.expected_version is not None:
+            current_version = (existing_page.get("version") or {}).get("number")
+            if current_version is not None and current_version != request.expected_version:
+                raise PublishError(
+                    status.HTTP_409_CONFLICT, "version_conflict",
+                    f"Page was changed in Confluence (version {current_version}, "
+                    f"expected {request.expected_version})",
+                    current_version=current_version,
+                )
+
         is_new_page = existing_page is None
         page_id = existing_page['id'] if existing_page else None
 
@@ -1082,12 +1182,20 @@ async def publish_to_confluence(
                 image_refs = []
 
         # Create or update page
-        page = client.create_or_update_page(
-            space=request.space,
-            title=request.title,
-            body=content,
-            parent_id=request.parent_id
-        )
+        if request.page_id:
+            page = client.update_page(
+                page_id=request.page_id,
+                title=request.title,
+                body=content,
+                parent_id=request.parent_id
+            )
+        else:
+            page = client.create_or_update_page(
+                space=request.space,
+                title=request.title,
+                body=content,
+                parent_id=request.parent_id
+            )
 
         page_id = page["id"]
         logger.info(f"Page created/updated: {page_id}")
@@ -1199,13 +1307,20 @@ async def publish_to_confluence(
             attachments_failed=failed_count
         )
 
+    except PublishError:
+        raise
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Publishing failed: {e}")
+        mapped = _upstream_error(e, request.token)
+        if mapped:
+            logger.error(f"Publishing failed ({mapped.code}): {mapped.detail}")
+            raise mapped from e
+        message = _redact(str(e), request.token)
+        logger.error(f"Publishing failed: {message}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Publishing failed: {str(e)}"
+            detail=f"Publishing failed: {message}"
         ) from e
     finally:
         # Clean up temporary directory and all files
