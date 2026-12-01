@@ -142,7 +142,7 @@ def mock_confluence_page() -> dict:
 def temp_markdown_file(temp_dir: Path, sample_markdown: str) -> Path:
     """Create a temporary markdown file for testing."""
     file_path = temp_dir / "test.md"
-    file_path.write_text(sample_markdown)
+    file_path.write_text(sample_markdown, encoding="utf-8")
     return file_path
 
 
@@ -153,5 +153,5 @@ def temp_markdown_file_with_frontmatter(
 ) -> Path:
     """Create a temporary markdown file with frontmatter for testing."""
     file_path = temp_dir / "test_with_frontmatter.md"
-    file_path.write_text(sample_markdown_with_frontmatter)
+    file_path.write_text(sample_markdown_with_frontmatter, encoding="utf-8")
     return file_path

@@ -40,13 +40,15 @@ def test():
         content_with_frontmatter = add_frontmatter(original_content, metadata)
 
         # Step 2: Save to file
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.md', delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', suffix='.md', delete=False
+        ) as f:
             f.write(content_with_frontmatter)
             temp_file = f.name
 
         try:
             # Step 3: Load from file and parse
-            with open(temp_file) as f:
+            with open(temp_file, encoding='utf-8') as f:
                 loaded_content = f.read()
 
             parsed_metadata, parsed_content = parse_frontmatter_metadata(loaded_content)
@@ -238,7 +240,9 @@ def test():
     pass
 ```
 """
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.md', delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', suffix='.md', delete=False
+        ) as f:
             f.write(markdown_content)
             temp_file = f.name
 
@@ -263,7 +267,7 @@ def test():
             mock_client.create_or_update_page.assert_called()
 
             # Verify frontmatter was added to file
-            with open(temp_file) as f:
+            with open(temp_file, encoding='utf-8') as f:
                 updated_content = f.read()
 
             assert "---" in updated_content
@@ -362,7 +366,9 @@ invalid: [yaml
         # Simulate network error
         mock_client.get_space.side_effect = Exception("Network error")
 
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.md', delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', suffix='.md', delete=False
+        ) as f:
             f.write("# Test")
             temp_file = f.name
 
