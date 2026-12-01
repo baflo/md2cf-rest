@@ -6,6 +6,242 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/jira/proxy/{jira_path}": {
+      "get": {
+        "tags": [
+          "jira-proxy"
+        ],
+        "summary": "Transparent JIRA proxy",
+        "description": "Forward the request unchanged to ``$JIRA_URL/<jira_path>``.\n\nSend the same headers as to JIRA itself, e.g.\n``Authorization: Bearer <PAT>`` or ``Authorization: Basic <base64(user:token)>``.",
+        "operationId": "jira_proxy_get",
+        "parameters": [
+          {
+            "name": "jira_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jira Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "jira-proxy"
+        ],
+        "summary": "Transparent JIRA proxy",
+        "description": "Forward the request unchanged to ``$JIRA_URL/<jira_path>``.\n\nSend the same headers as to JIRA itself, e.g.\n``Authorization: Bearer <PAT>`` or ``Authorization: Basic <base64(user:token)>``.",
+        "operationId": "jira_proxy_post",
+        "parameters": [
+          {
+            "name": "jira_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jira Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "jira-proxy"
+        ],
+        "summary": "Transparent JIRA proxy",
+        "description": "Forward the request unchanged to ``$JIRA_URL/<jira_path>``.\n\nSend the same headers as to JIRA itself, e.g.\n``Authorization: Bearer <PAT>`` or ``Authorization: Basic <base64(user:token)>``.",
+        "operationId": "jira_proxy_put",
+        "parameters": [
+          {
+            "name": "jira_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jira Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "jira-proxy"
+        ],
+        "summary": "Transparent JIRA proxy",
+        "description": "Forward the request unchanged to ``$JIRA_URL/<jira_path>``.\n\nSend the same headers as to JIRA itself, e.g.\n``Authorization: Bearer <PAT>`` or ``Authorization: Basic <base64(user:token)>``.",
+        "operationId": "jira_proxy_patch",
+        "parameters": [
+          {
+            "name": "jira_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jira Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "jira-proxy"
+        ],
+        "summary": "Transparent JIRA proxy",
+        "description": "Forward the request unchanged to ``$JIRA_URL/<jira_path>``.\n\nSend the same headers as to JIRA itself, e.g.\n``Authorization: Bearer <PAT>`` or ``Authorization: Basic <base64(user:token)>``.",
+        "operationId": "jira_proxy_delete",
+        "parameters": [
+          {
+            "name": "jira_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jira Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "jira-proxy"
+        ],
+        "summary": "Transparent JIRA proxy",
+        "description": "Forward the request unchanged to ``$JIRA_URL/<jira_path>``.\n\nSend the same headers as to JIRA itself, e.g.\n``Authorization: Bearer <PAT>`` or ``Authorization: Basic <base64(user:token)>``.",
+        "operationId": "jira_proxy_head",
+        "parameters": [
+          {
+            "name": "jira_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Jira Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "summary": "Root",
